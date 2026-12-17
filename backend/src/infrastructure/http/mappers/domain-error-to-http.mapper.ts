@@ -4,11 +4,12 @@ import {
   HttpException,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { DomainError } from '../../../domain/errors/domain.error';
+import { DomainError } from '@domain/common/result';
 
 /**
- * Traduce errores puros de dominio a excepciones HTTP exclusivamente en la capa de controladores.
+ * Traduce errores de dominio ROP a excepciones HTTP exclusivamente en controladores.
  */
 export function mapDomainErrorToHttpException(error: DomainError): HttpException {
   const payload = {
@@ -20,14 +21,14 @@ export function mapDomainErrorToHttpException(error: DomainError): HttpException
   switch (error.code) {
     case 'VALIDATION_ERROR':
       return new BadRequestException(payload);
-    case 'PRODUCT_NOT_FOUND':
-    case 'TRANSACTION_NOT_FOUND':
+    case 'NOT_FOUND':
       return new NotFoundException(payload);
-    case 'INSUFFICIENT_STOCK':
-    case 'CONFLICT_ERROR':
+    case 'OUT_OF_STOCK':
+    case 'INVALID_STATE':
       return new ConflictException(payload);
-    case 'PAYMENT_GATEWAY_ERROR':
-    case 'PERSISTENCE_ERROR':
+    case 'PAYMENT_FAILED':
+      return new ServiceUnavailableException(payload);
+    case 'INTERNAL_ERROR':
     default:
       return new InternalServerErrorException(payload);
   }

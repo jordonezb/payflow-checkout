@@ -6,8 +6,7 @@
 - **Flujo Git obligatorio**: trabajar con ramas por funcionalidad (`chore/*`, `feat/*`, `test/*`) fusionadas sobre `develop` mediante commits atómicos, progresivos y descriptivos.
 - **Frameworks permitidos**: exclusivamente **ReactJS + Redux (Redux Toolkit)** en frontend y **NestJS (TypeScript)** en backend.
 - **Ambiente exclusivo Sandbox UAT**: las transacciones deben apuntar únicamente al endpoint Sandbox UAT configurado en `.env` usando las credenciales `stagtest` suministradas, sin dinero real y sin activar 2FA.
-- **Límites de ejecución**: prohibido ejecutar comandos de terminal automáticamente por agentes; siempre indicar al usuario la instrucción manual correspondiente.
-- **Documentación y Release**: todo cambio exige actualizar `docs/` y registrarse en un **único archivo de release por día** (`docs/releases/release_YYYY-MM-DD.md`), prohibido crear múltiples archivos de release para una misma fecha.
+- **Documentación y Release por Fases**: todo cambio exige actualizar `docs/` y registrarse en un **único archivo de release por fase** (`docs/releases/release_fase_<N>_<nombre>.md`), prohibido crear múltiples archivos de release para una misma fase.
 
 ## 2. Arquitectura Backend (NestJS)
 - **Arquitectura Hexagonal y Modular (Ports & Adapters)**:

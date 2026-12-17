@@ -1,10 +1,14 @@
-import { detectCardBrand, getLastFourDigits, isValidLuhn } from './card-validator';
+import {
+  detectCardBrand,
+  getLastFourDigits,
+  isValidLuhn,
+} from '@domain/validators/card.validator';
 
-describe('Validador de tarjeta de dominio', () => {
+describe('Validador de tarjeta (dominio)', () => {
   it('debería validar algoritmo de Luhn y longitudes límite', () => {
     expect(isValidLuhn('4242 4242 4242 4242')).toBe(true);
     expect(isValidLuhn('5555 5555 5555 4444')).toBe(true);
-    expect(isValidLuhn('4242 4242 4242 4243')).toBe(false);
+    expect(isValidLuhn('4242 4242 4242 4241')).toBe(false);
     expect(isValidLuhn('123456')).toBe(false);
     expect(isValidLuhn('4'.repeat(20))).toBe(false);
   });

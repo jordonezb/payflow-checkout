@@ -1,15 +1,16 @@
-import { err, ok } from '../../domain/common/result';
-import { Product } from '../../domain/entities/product.entity';
-import { Transaction } from '../../domain/entities/transaction.entity';
-import { PaymentGatewayError, PersistenceError } from '../../domain/errors/domain.error';
-import { CheckoutConfigPort } from '../../domain/ports/checkout-config.port';
-import { PaymentGatewayPort } from '../../domain/ports/payment-gateway.port';
-import { ProductRepositoryPort } from '../../domain/ports/product.repository.port';
-import { TransactionRepositoryPort } from '../../domain/ports/transaction.repository.port';
-import { CreateCheckoutTransactionUseCase } from './create-checkout-transaction.use-case';
-import { GetProductByIdUseCase } from './get-product-by-id.use-case';
-import { GetProductsUseCase } from './get-products.use-case';
-import { GetTransactionStatusUseCase } from './get-transaction-status.use-case';
+import { CreateCheckoutTransactionUseCase } from '@application/use-cases/create-checkout-transaction.use-case';
+import { GetProductByIdUseCase } from '@application/use-cases/get-product-by-id.use-case';
+import { GetProductsUseCase } from '@application/use-cases/get-products.use-case';
+import { GetTransactionByIdUseCase } from '@application/use-cases/get-transaction-by-id.use-case';
+import { ProcessPaymentUseCase } from '@application/use-cases/process-payment.use-case';
+import { DomainError, err, ok } from '@domain/common/result';
+import { Customer } from '@domain/entities/customer.entity';
+import { Product } from '@domain/entities/product.entity';
+import { Transaction } from '@domain/entities/transaction.entity';
+import { CheckoutConfigPort } from '@domain/ports/checkout-config.port';
+import { PaymentGatewayPort } from '@domain/ports/payment-gateway.port';
+import { ProductRepositoryPort } from '@domain/ports/product.repository.port';
+import { TransactionRepositoryPort } from '@domain/ports/transaction.repository.port';
 
 describe('Casos de Uso (Application Layer)', () => {
   const sampleProduct = new Product({
@@ -22,28 +23,30 @@ describe('Casos de Uso (Application Layer)', () => {
     imageUrl: '/images/headphones.svg',
   });
 
-  const sampleTx = new Transaction({
+  const sampleCustomer = new Customer({
+    id: 'cust-1',
+    fullName: 'Jane Doe',
+    email: 'jane@example.com',
+    phone: '3001234567',
+  });
+
+  const pendingTx = new Transaction({
     id: 'tx-1',
     reference: 'PF-123',
     productId: sampleProduct.id,
-    customerId: 'cust-1',
+    customerId: sampleCustomer.id,
     quantity: 1,
-    productAmountInCents: 18900000,
+    amountInCents: 18900000,
     baseFeeInCents: 350000,
     deliveryFeeInCents: 1200000,
     totalInCents: 20450000,
     currency: 'COP',
     status: 'PENDING',
-    externalTransactionId: 'ext-1',
-    cardBrand: 'VISA',
-    cardLastFour: '4242',
+    customer: sampleCustomer,
   });
 
-  const baseInput = {
-    productId: sampleProduct.id,
-    quantity: 1,
-    customer: { fullName: 'Jane Doe', email: 'jane@example.com', phone: '3001234567' },
-    delivery: { address: 'Calle 100 # 15-20', city: 'Bogota' },
+  const validPayInput = {
+    transactionId: pendingTx.id,
     card: {
       number: '4242424242424242',
       cvc: '123',
@@ -51,6 +54,12 @@ describe('Casos de Uso (Application Layer)', () => {
       expYear: '29',
       cardHolder: 'JANE DOE',
       installments: 1,
+    },
+    delivery: {
+      address: 'Calle 100 # 15-20',
+      city: 'Bogota',
+      postalCode: '110111',
+      notes: 'Portería',
     },
   };
 
@@ -63,182 +72,188 @@ describe('Casos de Uso (Application Layer)', () => {
     productRepo = {
       findAll: jest.fn(),
       findById: jest.fn(),
-      decrementStockAtomic: jest.fn(),
     };
     txRepo = {
-      createPending: jest.fn(),
+      createPendingWithCustomerUpsert: jest.fn(),
       findById: jest.fn(),
-      findByReference: jest.fn(),
       updateStatus: jest.fn(),
+      completeApprovedAtomically: jest.fn(),
     };
     paymentGateway = {
-      getAcceptanceToken: jest.fn(),
-      tokenizeCard: jest.fn(),
-      createTransaction: jest.fn(),
-      getTransactionStatus: jest.fn(),
+      chargeCard: jest.fn(),
     };
     configPort = {
       getBaseFeeInCents: jest.fn().mockReturnValue(350000),
       getDeliveryFeeInCents: jest.fn().mockReturnValue(1200000),
-      getPollingAttempts: jest.fn().mockReturnValue(2),
+      getPollingAttempts: jest.fn().mockReturnValue(5),
       getPollingDelayMs: jest.fn().mockReturnValue(0),
     };
   });
 
-  it('GetProductsUseCase y GetProductByIdUseCase manejan éxito y errores ROP', async () => {
+  it('GetProductsUseCase, GetProductByIdUseCase y GetTransactionByIdUseCase cubren éxito y NOT_FOUND', async () => {
     const getAll = new GetProductsUseCase(productRepo);
-    productRepo.findAll.mockResolvedValue(ok([sampleProduct]));
+    productRepo.findAll.mockResolvedValueOnce(ok([sampleProduct]));
     expect((await getAll.execute()).isOk).toBe(true);
 
-    const getById = new GetProductByIdUseCase(productRepo);
-    productRepo.findById.mockResolvedValue(ok(null));
-    const notFound = await getById.execute('missing');
-    expect(notFound.isErr).toBe(true);
-    if (notFound.isErr) expect(notFound.error.code).toBe('PRODUCT_NOT_FOUND');
+    const getProd = new GetProductByIdUseCase(productRepo);
+    productRepo.findById.mockResolvedValueOnce(err(DomainError.internal('db')));
+    expect((await getProd.execute('p1')).isErr).toBe(true);
+    productRepo.findById.mockResolvedValueOnce(ok(null));
+    const prodMissing = await getProd.execute('p1');
+    expect(prodMissing.isErr && prodMissing.error.code).toBe('NOT_FOUND');
+    productRepo.findById.mockResolvedValueOnce(ok(sampleProduct));
+    expect((await getProd.execute(sampleProduct.id)).isOk).toBe(true);
 
-    productRepo.findById.mockResolvedValue(err(new PersistenceError('db fail')));
-    expect((await getById.execute('id')).isErr).toBe(true);
-
-    productRepo.findById.mockResolvedValue(ok(sampleProduct));
-    expect((await getById.execute(sampleProduct.id)).isOk).toBe(true);
+    const getTx = new GetTransactionByIdUseCase(txRepo);
+    txRepo.findById.mockResolvedValueOnce(err(DomainError.internal('db')));
+    expect((await getTx.execute('tx-1')).isErr).toBe(true);
+    txRepo.findById.mockResolvedValueOnce(ok(null));
+    const txMissing = await getTx.execute('tx-1');
+    expect(txMissing.isErr && txMissing.error.code).toBe('NOT_FOUND');
+    txRepo.findById.mockResolvedValueOnce(ok(pendingTx));
+    expect((await getTx.execute(pendingTx.id)).isOk).toBe(true);
   });
 
-  it('CreateCheckoutTransactionUseCase rechaza errores previos y errores de BD/pasarela', async () => {
-    const useCase = new CreateCheckoutTransactionUseCase(
-      productRepo,
-      txRepo,
-      paymentGateway,
-      configPort,
-    );
+  it('CreateCheckoutTransactionUseCase valida cantidad, producto, stock y crea PENDING con upsert', async () => {
+    const useCase = new CreateCheckoutTransactionUseCase(productRepo, txRepo, configPort);
 
-    expect((await useCase.execute({ ...baseInput, quantity: 0 })).isErr).toBe(true);
+    const badQty = await useCase.execute({
+      productId: sampleProduct.id,
+      quantity: 0,
+      customer: { fullName: 'Jane', email: 'JANE@EXAMPLE.COM', phone: '3001234567' },
+    });
+    expect(badQty.isErr && badQty.error.code).toBe('VALIDATION_ERROR');
+
+    productRepo.findById.mockResolvedValueOnce(err(DomainError.internal('db')));
     expect(
       (
         await useCase.execute({
-          ...baseInput,
-          card: { ...baseInput.card, number: '4242424242424241' },
+          productId: sampleProduct.id,
+          quantity: 1,
+          customer: { fullName: 'Jane', email: 'jane@example.com', phone: '3001234567' },
         })
       ).isErr,
     ).toBe(true);
 
-    productRepo.findById.mockResolvedValueOnce(err(new PersistenceError('db fail')));
-    expect((await useCase.execute(baseInput)).isErr).toBe(true);
-
     productRepo.findById.mockResolvedValueOnce(ok(null));
-    expect((await useCase.execute(baseInput)).isErr).toBe(true);
+    const notFound = await useCase.execute({
+      productId: sampleProduct.id,
+      quantity: 1,
+      customer: { fullName: 'Jane', email: 'jane@example.com', phone: '3001234567' },
+    });
+    expect(notFound.isErr && notFound.error.code).toBe('NOT_FOUND');
 
-    productRepo.findById.mockResolvedValueOnce(
-      ok(new Product({ ...sampleProduct, stock: 0 })),
+    productRepo.findById.mockResolvedValueOnce(ok(new Product({ ...sampleProduct, stock: 0 })));
+    const oos = await useCase.execute({
+      productId: sampleProduct.id,
+      quantity: 1,
+      customer: { fullName: 'Jane', email: 'jane@example.com', phone: '3001234567' },
+    });
+    expect(oos.isErr && oos.error.code).toBe('OUT_OF_STOCK');
+
+    productRepo.findById.mockResolvedValueOnce(ok(sampleProduct));
+    txRepo.createPendingWithCustomerUpsert.mockResolvedValueOnce(ok(pendingTx));
+    const created = await useCase.execute({
+      productId: sampleProduct.id,
+      quantity: 1,
+      customer: { fullName: ' Jane ', email: 'JANE@EXAMPLE.COM ', phone: ' 3001234567 ' },
+    });
+    expect(created.isOk).toBe(true);
+    expect(txRepo.createPendingWithCustomerUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountInCents: 18900000,
+        baseFeeInCents: 350000,
+        deliveryFeeInCents: 1200000,
+        totalInCents: 20450000,
+        customer: {
+          fullName: 'Jane',
+          email: 'jane@example.com',
+          phone: '3001234567',
+        },
+      }),
     );
-    const noStock = await useCase.execute(baseInput);
-    expect(noStock.isErr).toBe(true);
-    if (noStock.isErr) expect(noStock.error.code).toBe('INSUFFICIENT_STOCK');
-
-    productRepo.findById.mockResolvedValue(ok(sampleProduct));
-    txRepo.createPending.mockResolvedValueOnce(err(new PersistenceError('tx insert fail')));
-    expect((await useCase.execute(baseInput)).isErr).toBe(true);
   });
 
-  it('CreateCheckoutTransactionUseCase maneja fallos de tokenización, creación y descuento atómico', async () => {
-    const useCase = new CreateCheckoutTransactionUseCase(
-      productRepo,
-      txRepo,
-      paymentGateway,
-      configPort,
-    );
+  it('ProcessPaymentUseCase valida Luhn, estado PENDING, cliente y stock antes de cobrar', async () => {
+    const useCase = new ProcessPaymentUseCase(txRepo, productRepo, paymentGateway);
 
-    productRepo.findById.mockResolvedValue(ok(sampleProduct));
-    txRepo.createPending.mockResolvedValue(ok(sampleTx));
-    txRepo.updateStatus.mockResolvedValue(ok(new Transaction({ ...sampleTx, status: 'ERROR' })));
+    const badCard = await useCase.execute({
+      ...validPayInput,
+      card: { ...validPayInput.card, number: '4242424242424241' },
+    });
+    expect(badCard.isErr && badCard.error.code).toBe('VALIDATION_ERROR');
 
-    paymentGateway.getAcceptanceToken.mockResolvedValue(ok('acc'));
-    paymentGateway.tokenizeCard.mockResolvedValueOnce(err(new PaymentGatewayError('tok fail')));
-    expect((await useCase.execute(baseInput)).isOk).toBe(true);
-
-    paymentGateway.tokenizeCard.mockResolvedValue(ok('tok'));
-    paymentGateway.createTransaction.mockResolvedValueOnce(
-      err(new PaymentGatewayError('create fail')),
-    );
-    expect((await useCase.execute(baseInput)).isOk).toBe(true);
-
-    paymentGateway.createTransaction.mockResolvedValue(
-      ok({ externalTransactionId: 'ext-1', status: 'APPROVED' }),
-    );
-    productRepo.decrementStockAtomic.mockResolvedValueOnce(err(new PersistenceError('dec err')));
-    expect((await useCase.execute(baseInput)).isErr).toBe(true);
-
-    productRepo.decrementStockAtomic.mockResolvedValueOnce(ok(false));
-    expect((await useCase.execute(baseInput)).isOk).toBe(true);
-  });
-
-  it('CreateCheckoutTransactionUseCase completa APPROVED y realiza polling cuando PENDING', async () => {
-    const useCase = new CreateCheckoutTransactionUseCase(
-      productRepo,
-      txRepo,
-      paymentGateway,
-      configPort,
-    );
-    const approvedTx = new Transaction({ ...sampleTx, status: 'APPROVED' });
-
-    productRepo.findById.mockResolvedValue(ok(sampleProduct));
-    txRepo.createPending.mockResolvedValue(ok(sampleTx));
-    paymentGateway.getAcceptanceToken.mockResolvedValue(ok('acc-token'));
-    paymentGateway.tokenizeCard.mockResolvedValue(ok('tok-card'));
-    paymentGateway.createTransaction.mockResolvedValueOnce(
-      ok({ externalTransactionId: 'ext-1', status: 'APPROVED' }),
-    );
-    productRepo.decrementStockAtomic.mockResolvedValue(ok(true));
-    txRepo.updateStatus.mockResolvedValue(ok(approvedTx));
-
-    const result = await useCase.execute(baseInput);
-    expect(result.isOk).toBe(true);
-
-    // Polling con delay > 0 y error intermedio
-    configPort.getPollingDelayMs.mockReturnValue(1);
-    paymentGateway.createTransaction.mockResolvedValueOnce(
-      ok({ externalTransactionId: 'ext-1', status: 'PENDING', statusMessage: 'waiting' }),
-    );
-    paymentGateway.getTransactionStatus
-      .mockResolvedValueOnce(err(new PaymentGatewayError('timeout')))
-      .mockResolvedValueOnce(ok({ externalTransactionId: 'ext-1', status: 'DECLINED' }));
-    txRepo.updateStatus.mockResolvedValueOnce(
-      ok(new Transaction({ ...sampleTx, status: 'DECLINED' })),
-    );
-
-    const polled = await useCase.execute(baseInput);
-    expect(polled.isOk).toBe(true);
-  });
-
-  it('GetTransactionStatusUseCase cubre errores, ya resuelta, gateway error, PENDING y APPROVED', async () => {
-    const useCase = new GetTransactionStatusUseCase(txRepo, paymentGateway, productRepo);
-
-    txRepo.findById.mockResolvedValueOnce(err(new PersistenceError('db fail')));
-    expect((await useCase.execute('tx-1')).isErr).toBe(true);
+    txRepo.findById.mockResolvedValueOnce(err(DomainError.internal('db')));
+    expect((await useCase.execute(validPayInput)).isErr).toBe(true);
 
     txRepo.findById.mockResolvedValueOnce(ok(null));
-    expect((await useCase.execute('missing')).isErr).toBe(true);
+    const missing = await useCase.execute(validPayInput);
+    expect(missing.isErr && missing.error.code).toBe('NOT_FOUND');
 
-    const alreadyApproved = new Transaction({ ...sampleTx, status: 'APPROVED' });
-    txRepo.findById.mockResolvedValueOnce(ok(alreadyApproved));
-    expect((await useCase.execute('tx-1')).isOk).toBe(true);
-
-    txRepo.findById.mockResolvedValue(ok(sampleTx));
-    paymentGateway.getTransactionStatus.mockResolvedValueOnce(
-      err(new PaymentGatewayError('gw down')),
+    txRepo.findById.mockResolvedValueOnce(
+      ok(new Transaction({ ...pendingTx, status: 'APPROVED' })),
     );
-    expect((await useCase.execute('tx-1')).isOk).toBe(true);
+    const invalidState = await useCase.execute(validPayInput);
+    expect(invalidState.isErr && invalidState.error.code).toBe('INVALID_STATE');
 
-    paymentGateway.getTransactionStatus.mockResolvedValueOnce(
-      ok({ externalTransactionId: 'ext-1', status: 'PENDING' }),
+    txRepo.findById.mockResolvedValueOnce(
+      ok(new Transaction({ ...pendingTx, customer: undefined })),
     );
-    expect((await useCase.execute('tx-1')).isOk).toBe(true);
+    const missingCustomer = await useCase.execute(validPayInput);
+    expect(missingCustomer.isErr && missingCustomer.error.code).toBe('INTERNAL_ERROR');
 
-    paymentGateway.getTransactionStatus.mockResolvedValueOnce(
-      ok({ externalTransactionId: 'ext-1', status: 'APPROVED' }),
+    txRepo.findById.mockResolvedValueOnce(ok(pendingTx));
+    productRepo.findById.mockResolvedValueOnce(err(DomainError.internal('db')));
+    expect((await useCase.execute(validPayInput)).isErr).toBe(true);
+
+    txRepo.findById.mockResolvedValueOnce(ok(pendingTx));
+    productRepo.findById.mockResolvedValueOnce(ok(null));
+    expect((await useCase.execute(validPayInput)).isErr).toBe(true);
+
+    txRepo.findById.mockResolvedValueOnce(ok(pendingTx));
+    productRepo.findById.mockResolvedValueOnce(ok(new Product({ ...sampleProduct, stock: 0 })));
+    const noStock = await useCase.execute(validPayInput);
+    expect(noStock.isErr && noStock.error.code).toBe('OUT_OF_STOCK');
+  });
+
+  it('ProcessPaymentUseCase maneja APPROVED (atómico), DECLINED/VOIDED/ERROR y fallo de pasarela', async () => {
+    const useCase = new ProcessPaymentUseCase(txRepo, productRepo, paymentGateway);
+
+    txRepo.findById.mockResolvedValue(ok(pendingTx));
+    productRepo.findById.mockResolvedValue(ok(sampleProduct));
+
+    // Fallo de pasarela -> actualiza a ERROR y retorna err(PAYMENT_FAILED)
+    paymentGateway.chargeCard.mockResolvedValueOnce(err(DomainError.paymentFailed('timeout')));
+    txRepo.updateStatus.mockResolvedValueOnce(
+      ok(new Transaction({ ...pendingTx, status: 'ERROR' })),
     );
-    productRepo.decrementStockAtomic.mockResolvedValue(ok(true));
-    txRepo.updateStatus.mockResolvedValue(ok(alreadyApproved));
-    const resolved = await useCase.execute('tx-1');
-    expect(resolved.isOk).toBe(true);
+    const gwFail = await useCase.execute(validPayInput);
+    expect(gwFail.isErr && gwFail.error.code).toBe('PAYMENT_FAILED');
+    expect(txRepo.updateStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'ERROR', cardBrand: 'VISA', cardLastFour: '4242' }),
+    );
+
+    // APPROVED -> completeApprovedAtomically
+    paymentGateway.chargeCard.mockResolvedValueOnce(
+      ok({ externalTransactionId: 'ext-1', status: 'APPROVED', statusMessage: 'OK' }),
+    );
+    txRepo.completeApprovedAtomically.mockResolvedValueOnce(
+      ok(new Transaction({ ...pendingTx, status: 'APPROVED', externalTransactionId: 'ext-1' })),
+    );
+    const approved = await useCase.execute(validPayInput);
+    expect(approved.isOk && approved.value.status).toBe('APPROVED');
+    expect(paymentGateway.chargeCard).toHaveBeenCalledWith(
+      expect.objectContaining({ customerEmail: 'jane@example.com' }),
+    );
+
+    // DECLINED -> updateStatus y retorna ok(updatedTransaction)
+    paymentGateway.chargeCard.mockResolvedValueOnce(
+      ok({ externalTransactionId: 'ext-2', status: 'DECLINED', statusMessage: 'Insufficient funds' }),
+    );
+    txRepo.updateStatus.mockResolvedValueOnce(
+      ok(new Transaction({ ...pendingTx, status: 'DECLINED' })),
+    );
+    const declined = await useCase.execute(validPayInput);
+    expect(declined.isOk && declined.value.status).toBe('DECLINED');
   });
 });

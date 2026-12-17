@@ -28,7 +28,7 @@ export const SEED_PRODUCTS = [
     name: 'Pulse Sport Smartwatch',
     description:
       'AMOLED fitness tracker with heart rate monitoring, GPS, 5ATM water resistance, and 10-day battery autonomy.',
-    priceInCents: 32900000, // 329.000 COP
+    priceInCents: 31500000, // 315.000 COP
     currency: 'COP',
     stock: 5,
     imageUrl: '/images/watch.svg',
@@ -38,7 +38,7 @@ export const SEED_PRODUCTS = [
     name: 'Precision Ergonomic Mouse',
     description:
       'Lightweight wireless mouse with 8000 DPI optical sensor, silent clicks, and ergonomic thumb rest for long workdays.',
-    priceInCents: 8900000, // 89.000 COP
+    priceInCents: 12900000, // 129.000 COP
     currency: 'COP',
     stock: 15,
     imageUrl: '/images/mouse.svg',

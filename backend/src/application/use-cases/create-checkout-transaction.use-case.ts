@@ -1,49 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import {
-  detectCardBrand,
-  getLastFourDigits,
-  isValidLuhn,
-} from '../../domain/common/card-validator';
-import { err, ok, Result } from '../../domain/common/result';
-import { CustomerData, DeliveryData } from '../../domain/entities/delivery.entity';
-import { Transaction } from '../../domain/entities/transaction.entity';
-import {
-  DomainError,
-  InsufficientStockError,
-  ProductNotFoundError,
-  ValidationError,
-} from '../../domain/errors/domain.error';
+import { DomainError, err, Result } from '@domain/common/result';
+import { CustomerInput } from '@domain/entities/customer.entity';
+import { Transaction } from '@domain/entities/transaction.entity';
 import {
   CHECKOUT_CONFIG_PORT,
   CheckoutConfigPort,
-} from '../../domain/ports/checkout-config.port';
-import {
-  PAYMENT_GATEWAY_PORT,
-  PaymentGatewayPort,
-} from '../../domain/ports/payment-gateway.port';
+} from '@domain/ports/checkout-config.port';
 import {
   PRODUCT_REPOSITORY_PORT,
   ProductRepositoryPort,
-} from '../../domain/ports/product.repository.port';
+} from '@domain/ports/product.repository.port';
 import {
   TRANSACTION_REPOSITORY_PORT,
   TransactionRepositoryPort,
-} from '../../domain/ports/transaction.repository.port';
+} from '@domain/ports/transaction.repository.port';
 
-export interface CreateCheckoutInput {
+export interface CreateCheckoutTransactionInput {
   productId: string;
   quantity: number;
-  customer: CustomerData;
-  delivery: DeliveryData;
-  card: {
-    number: string;
-    cvc: string;
-    expMonth: string;
-    expYear: string;
-    cardHolder: string;
-    installments: number;
-  };
+  customer: CustomerInput;
 }
 
 @Injectable()
@@ -53,20 +29,15 @@ export class CreateCheckoutTransactionUseCase {
     private readonly productRepository: ProductRepositoryPort,
     @Inject(TRANSACTION_REPOSITORY_PORT)
     private readonly transactionRepository: TransactionRepositoryPort,
-    @Inject(PAYMENT_GATEWAY_PORT)
-    private readonly paymentGateway: PaymentGatewayPort,
     @Inject(CHECKOUT_CONFIG_PORT)
     private readonly checkoutConfig: CheckoutConfigPort,
   ) {}
 
-  async execute(input: CreateCheckoutInput): Promise<Result<Transaction, DomainError>> {
-    if (input.quantity <= 0) {
-      return err(new ValidationError('La cantidad debe ser mayor a cero'));
-    }
-
-    const sanitizedCardNumber = input.card.number.replace(/\D/g, '');
-    if (!isValidLuhn(sanitizedCardNumber)) {
-      return err(new ValidationError('El número de tarjeta no supera la validación Luhn'));
+  async execute(
+    input: CreateCheckoutTransactionInput,
+  ): Promise<Result<Transaction, DomainError>> {
+    if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
+      return err(DomainError.validation('La cantidad debe ser un entero mayor a cero'));
     }
 
     const productResult = await this.productRepository.findById(input.productId);
@@ -76,149 +47,38 @@ export class CreateCheckoutTransactionUseCase {
 
     const product = productResult.value;
     if (!product) {
-      return err(new ProductNotFoundError(`Producto ${input.productId} no encontrado`));
+      return err(DomainError.notFound(`Producto ${input.productId} no encontrado`));
     }
 
     if (!product.hasStock(input.quantity)) {
       return err(
-        new InsufficientStockError('Stock insuficiente para la cantidad solicitada', {
+        DomainError.outOfStock('Stock insuficiente para la cantidad solicitada', {
           availableStock: product.stock,
           requestedQuantity: input.quantity,
         }),
       );
     }
 
-    const productAmountInCents = product.calculateSubtotalInCents(input.quantity);
+    const amountInCents = product.calculateAmountInCents(input.quantity);
     const baseFeeInCents = this.checkoutConfig.getBaseFeeInCents();
     const deliveryFeeInCents = this.checkoutConfig.getDeliveryFeeInCents();
-    const totalInCents = productAmountInCents + baseFeeInCents + deliveryFeeInCents;
+    const totalInCents = amountInCents + baseFeeInCents + deliveryFeeInCents;
     const reference = `PF-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 
-    const pendingResult = await this.transactionRepository.createPending({
+    return this.transactionRepository.createPendingWithCustomerUpsert({
       reference,
       productId: product.id,
       quantity: input.quantity,
-      productAmountInCents,
+      amountInCents,
       baseFeeInCents,
       deliveryFeeInCents,
       totalInCents,
       currency: product.currency,
-      cardBrand: detectCardBrand(sanitizedCardNumber),
-      cardLastFour: getLastFourDigits(sanitizedCardNumber),
-      customer: input.customer,
-      delivery: input.delivery,
+      customer: {
+        fullName: input.customer.fullName.trim(),
+        email: input.customer.email.trim().toLowerCase(),
+        phone: input.customer.phone.trim(),
+      },
     });
-
-    if (pendingResult.isErr) {
-      return err(pendingResult.error);
-    }
-
-    const localTx = pendingResult.value;
-
-    const acceptanceResult = await this.paymentGateway.getAcceptanceToken();
-    if (acceptanceResult.isErr) {
-      return this.markTransactionAsError(localTx.id, null, acceptanceResult.error.message);
-    }
-
-    const tokenResult = await this.paymentGateway.tokenizeCard({
-      number: sanitizedCardNumber,
-      cvc: input.card.cvc,
-      expMonth: input.card.expMonth,
-      expYear: input.card.expYear,
-      cardHolder: input.card.cardHolder,
-    });
-    if (tokenResult.isErr) {
-      return this.markTransactionAsError(localTx.id, null, tokenResult.error.message);
-    }
-
-    const gatewayTxResult = await this.paymentGateway.createTransaction({
-      reference,
-      amountInCents: totalInCents,
-      currency: product.currency,
-      customerEmail: input.customer.email,
-      cardToken: tokenResult.value,
-      acceptanceToken: acceptanceResult.value,
-      installments: input.card.installments,
-      customer: input.customer,
-      delivery: input.delivery,
-    });
-
-    if (gatewayTxResult.isErr) {
-      return this.markTransactionAsError(localTx.id, null, gatewayTxResult.error.message);
-    }
-
-    let gatewayStatus = gatewayTxResult.value;
-    if (gatewayStatus.status === 'PENDING') {
-      gatewayStatus = await this.pollGatewayStatus(
-        gatewayStatus.externalTransactionId,
-        gatewayStatus.statusMessage,
-      );
-    }
-
-    if (gatewayStatus.status === 'APPROVED') {
-      const stockDecrementResult = await this.productRepository.decrementStockAtomic(
-        product.id,
-        input.quantity,
-      );
-      if (stockDecrementResult.isErr) {
-        return err(stockDecrementResult.error);
-      }
-      if (!stockDecrementResult.value) {
-        return this.markTransactionAsError(
-          localTx.id,
-          gatewayStatus.externalTransactionId,
-          'No fue posible reservar el inventario al confirmar el pago',
-        );
-      }
-    }
-
-    return this.transactionRepository.updateStatus(
-      localTx.id,
-      gatewayStatus.status,
-      gatewayStatus.externalTransactionId,
-      gatewayStatus.statusMessage ?? null,
-    );
-  }
-
-  private async markTransactionAsError(
-    transactionId: string,
-    externalId: string | null,
-    message: string,
-  ): Promise<Result<Transaction, DomainError>> {
-    return this.transactionRepository.updateStatus(transactionId, 'ERROR', externalId, message);
-  }
-
-  private async pollGatewayStatus(
-    externalTransactionId: string,
-    initialMessage?: string,
-  ): Promise<{ externalTransactionId: string; status: 'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR'; statusMessage?: string }> {
-    const attempts = this.checkoutConfig.getPollingAttempts();
-    const delayMs = this.checkoutConfig.getPollingDelayMs();
-
-    let latestStatus: 'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR' = 'PENDING';
-    let latestMessage = initialMessage;
-
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-      const statusResult = await this.paymentGateway.getTransactionStatus(externalTransactionId);
-      if (statusResult.isErr) {
-        latestMessage = statusResult.error.message;
-        continue;
-      }
-
-      latestStatus = statusResult.value.status;
-      latestMessage = statusResult.value.statusMessage;
-      if (latestStatus !== 'PENDING') {
-        break;
-      }
-    }
-
-    return {
-      externalTransactionId,
-      status: latestStatus,
-      statusMessage: latestMessage,
-    };
   }
 }

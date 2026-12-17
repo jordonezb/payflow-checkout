@@ -1,10 +1,54 @@
 /**
- * Implementación de Railway Oriented Programming (ROP) para el dominio y aplicación.
- * Evita excepciones de negocio y modela explícitamente éxito (Ok) o fallo (Err).
+ * Implementación de Railway Oriented Programming (ROP) y errores de dominio puros.
+ * Sin dependencias de NestJS, Prisma ni Axios.
  */
-export type Result<T, E> = Ok<T, E> | Err<T, E>;
+export type DomainErrorCode =
+  | 'NOT_FOUND'
+  | 'OUT_OF_STOCK'
+  | 'INVALID_STATE'
+  | 'PAYMENT_FAILED'
+  | 'VALIDATION_ERROR'
+  | 'INTERNAL_ERROR';
 
-export class Ok<T, E> {
+export interface DomainErrorDetails {
+  readonly [key: string]: string | number | boolean;
+}
+
+export class DomainError {
+  constructor(
+    readonly code: DomainErrorCode,
+    readonly message: string,
+    readonly details?: DomainErrorDetails,
+  ) {}
+
+  static notFound(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('NOT_FOUND', message, details);
+  }
+
+  static outOfStock(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('OUT_OF_STOCK', message, details);
+  }
+
+  static invalidState(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('INVALID_STATE', message, details);
+  }
+
+  static paymentFailed(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('PAYMENT_FAILED', message, details);
+  }
+
+  static validation(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('VALIDATION_ERROR', message, details);
+  }
+
+  static internal(message: string, details?: DomainErrorDetails): DomainError {
+    return new DomainError('INTERNAL_ERROR', message, details);
+  }
+}
+
+export type Result<T, E = DomainError> = Ok<T, E> | Err<T, E>;
+
+export class Ok<T, E = DomainError> {
   readonly isOk = true as const;
   readonly isErr = false as const;
 
@@ -27,7 +71,7 @@ export class Ok<T, E> {
   }
 }
 
-export class Err<T, E> {
+export class Err<T, E = DomainError> {
   readonly isOk = false as const;
   readonly isErr = true as const;
 
@@ -51,4 +95,4 @@ export class Err<T, E> {
 }
 
 export const ok = <T, E = never>(value: T): Result<T, E> => new Ok(value);
-export const err = <T = never, E = unknown>(error: E): Result<T, E> => new Err(error);
+export const err = <T = never, E = DomainError>(error: E): Result<T, E> => new Err(error);

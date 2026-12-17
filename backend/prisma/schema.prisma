@@ -11,6 +11,7 @@ enum TransactionStatus {
   PENDING
   APPROVED
   DECLINED
+  VOIDED
   ERROR
 }
 
@@ -24,12 +25,12 @@ model Product {
   id           String        @id @default(uuid())
   name         String
   description  String
-  priceInCents Int
+  priceInCents Int           @map("price_in_cents")
   currency     String        @default("COP")
   stock        Int
-  imageUrl     String
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  imageUrl     String        @map("image_url")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
   transactions Transaction[]
 
   @@map("products")
@@ -37,10 +38,11 @@ model Product {
 
 model Customer {
   id           String        @id @default(uuid())
-  fullName     String
-  email        String
+  fullName     String        @map("full_name")
+  email        String        @unique
   phone        String
-  createdAt    DateTime      @default(now())
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
   transactions Transaction[]
 
   @@map("customers")
@@ -49,21 +51,21 @@ model Customer {
 model Transaction {
   id                    String            @id @default(uuid())
   reference             String            @unique
-  productId             String
-  customerId            String
+  productId             String            @map("product_id")
+  customerId            String            @map("customer_id")
   quantity              Int
-  productAmountInCents  Int
-  baseFeeInCents        Int
-  deliveryFeeInCents    Int
-  totalInCents          Int
+  amountInCents         Int               @map("amount_in_cents")
+  baseFeeInCents        Int               @map("base_fee_in_cents")
+  deliveryFeeInCents    Int               @map("delivery_fee_in_cents")
+  totalInCents          Int               @map("total_in_cents")
   currency              String            @default("COP")
   status                TransactionStatus @default(PENDING)
-  externalTransactionId String?
-  statusMessage         String?
-  cardBrand             CardBrand
-  cardLastFour          String
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  externalTransactionId String?           @map("external_transaction_id")
+  statusMessage         String?           @map("status_message")
+  cardBrand             CardBrand?        @map("card_brand")
+  cardLastFour          String?           @map("card_last_four")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
 
   product  Product   @relation(fields: [productId], references: [id])
   customer Customer  @relation(fields: [customerId], references: [id])
@@ -74,11 +76,12 @@ model Transaction {
 
 model Delivery {
   id            String      @id @default(uuid())
+  transactionId String      @unique @map("transaction_id")
   address       String
   city          String
-  postalCode    String?
+  postalCode    String?     @map("postal_code")
   notes         String?
-  transactionId String      @unique
+  createdAt     DateTime    @default(now()) @map("created_at")
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 
   @@map("deliveries")

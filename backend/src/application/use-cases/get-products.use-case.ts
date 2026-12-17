@@ -1,11 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Result } from '../../domain/common/result';
-import { Product } from '../../domain/entities/product.entity';
-import { DomainError } from '../../domain/errors/domain.error';
+import { DomainError, Result } from '@domain/common/result';
+import { Product } from '@domain/entities/product.entity';
 import {
   PRODUCT_REPOSITORY_PORT,
   ProductRepositoryPort,
-} from '../../domain/ports/product.repository.port';
+} from '@domain/ports/product.repository.port';
 
 @Injectable()
 export class GetProductsUseCase {

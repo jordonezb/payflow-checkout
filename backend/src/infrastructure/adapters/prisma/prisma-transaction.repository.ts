@@ -1,24 +1,75 @@
 import { Injectable } from '@nestjs/common';
-import { err, ok, Result } from '../../../domain/common/result';
-import { Transaction, TransactionStatus } from '../../../domain/entities/transaction.entity';
-import { DomainError, PersistenceError } from '../../../domain/errors/domain.error';
+import { DomainError, err, ok, Result } from '@domain/common/result';
+import { Customer } from '@domain/entities/customer.entity';
+import { Delivery } from '@domain/entities/delivery.entity';
+import { CardBrand, Transaction, TransactionStatus } from '@domain/entities/transaction.entity';
 import {
-  CreateTransactionRecordInput,
+  CompleteApprovedAtomicallyInput,
+  CreatePendingTransactionInput,
   TransactionRepositoryPort,
-} from '../../../domain/ports/transaction.repository.port';
-import { PrismaService } from './prisma.service';
+  UpdateTransactionStatusInput,
+} from '@domain/ports/transaction.repository.port';
+import { PrismaService } from '@infrastructure/adapters/prisma/prisma.service';
+
+interface PrismaTransactionRecord {
+  id: string;
+  reference: string;
+  productId: string;
+  customerId: string;
+  quantity: number;
+  amountInCents: number;
+  baseFeeInCents: number;
+  deliveryFeeInCents: number;
+  totalInCents: number;
+  currency: string;
+  status: TransactionStatus;
+  externalTransactionId: string | null;
+  statusMessage: string | null;
+  cardBrand: CardBrand | null;
+  cardLastFour: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  customer?: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    createdAt: Date;
+    updatedAt: Date;
+  } | null;
+  delivery?: {
+    id: string;
+    transactionId: string;
+    address: string;
+    city: string;
+    postalCode: string | null;
+    notes: string | null;
+    createdAt: Date;
+  } | null;
+}
+
+class AtomicOutOfStockRollbackError extends Error {
+  constructor() {
+    super('OUT_OF_STOCK_ROLLBACK');
+  }
+}
 
 @Injectable()
 export class PrismaTransactionRepository implements TransactionRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createPending(
-    input: CreateTransactionRecordInput,
+  async createPendingWithCustomerUpsert(
+    input: CreatePendingTransactionInput,
   ): Promise<Result<Transaction, DomainError>> {
     try {
       const record = await this.prisma.$transaction(async (tx) => {
-        const customer = await tx.customer.create({
-          data: {
+        const customer = await tx.customer.upsert({
+          where: { email: input.customer.email },
+          update: {
+            fullName: input.customer.fullName,
+            phone: input.customer.phone,
+          },
+          create: {
             fullName: input.customer.fullName,
             email: input.customer.email,
             phone: input.customer.phone,
@@ -31,22 +82,12 @@ export class PrismaTransactionRepository implements TransactionRepositoryPort {
             productId: input.productId,
             customerId: customer.id,
             quantity: input.quantity,
-            productAmountInCents: input.productAmountInCents,
+            amountInCents: input.amountInCents,
             baseFeeInCents: input.baseFeeInCents,
             deliveryFeeInCents: input.deliveryFeeInCents,
             totalInCents: input.totalInCents,
             currency: input.currency,
             status: 'PENDING',
-            cardBrand: input.cardBrand,
-            cardLastFour: input.cardLastFour,
-            delivery: {
-              create: {
-                address: input.delivery.address,
-                city: input.delivery.city,
-                postalCode: input.delivery.postalCode,
-                notes: input.delivery.notes,
-              },
-            },
           },
           include: {
             customer: true,
@@ -58,7 +99,7 @@ export class PrismaTransactionRepository implements TransactionRepositoryPort {
       return ok(this.toDomain(record));
     } catch (error) {
       return err(
-        new PersistenceError('Error creando la transacción pendiente en base de datos', {
+        DomainError.internal('Error creando transacción pendiente en base de datos', {
           cause: error instanceof Error ? error.message : 'unknown',
         }),
       );
@@ -74,23 +115,7 @@ export class PrismaTransactionRepository implements TransactionRepositoryPort {
       return ok(record ? this.toDomain(record) : null);
     } catch (error) {
       return err(
-        new PersistenceError('Error buscando la transacción por ID', {
-          cause: error instanceof Error ? error.message : 'unknown',
-        }),
-      );
-    }
-  }
-
-  async findByReference(reference: string): Promise<Result<Transaction | null, DomainError>> {
-    try {
-      const record = await this.prisma.transaction.findUnique({
-        where: { reference },
-        include: { customer: true, delivery: true },
-      });
-      return ok(record ? this.toDomain(record) : null);
-    } catch (error) {
-      return err(
-        new PersistenceError('Error buscando la transacción por referencia', {
+        DomainError.internal('Error consultando transacción por identificador', {
           cause: error instanceof Error ? error.message : 'unknown',
         }),
       );
@@ -98,64 +123,98 @@ export class PrismaTransactionRepository implements TransactionRepositoryPort {
   }
 
   async updateStatus(
-    id: string,
-    status: TransactionStatus,
-    externalTransactionId?: string | null,
-    statusMessage?: string | null,
+    input: UpdateTransactionStatusInput,
   ): Promise<Result<Transaction, DomainError>> {
     try {
       const record = await this.prisma.transaction.update({
-        where: { id },
+        where: { id: input.transactionId },
         data: {
-          status,
-          externalTransactionId: externalTransactionId ?? undefined,
-          statusMessage: statusMessage ?? undefined,
+          status: input.status,
+          externalTransactionId: input.externalTransactionId ?? undefined,
+          statusMessage: input.statusMessage ?? undefined,
+          cardBrand: input.cardBrand ?? undefined,
+          cardLastFour: input.cardLastFour ?? undefined,
         },
         include: { customer: true, delivery: true },
       });
       return ok(this.toDomain(record));
     } catch (error) {
       return err(
-        new PersistenceError('Error actualizando estado de la transacción', {
+        DomainError.internal('Error actualizando estado de la transacción', {
           cause: error instanceof Error ? error.message : 'unknown',
         }),
       );
     }
   }
 
-  private toDomain(record: {
-    id: string;
-    reference: string;
-    productId: string;
-    customerId: string;
-    quantity: number;
-    productAmountInCents: number;
-    baseFeeInCents: number;
-    deliveryFeeInCents: number;
-    totalInCents: number;
-    currency: string;
-    status: TransactionStatus;
-    externalTransactionId: string | null;
-    statusMessage: string | null;
-    cardBrand: 'VISA' | 'MASTERCARD' | 'UNKNOWN';
-    cardLastFour: string;
-    createdAt: Date;
-    updatedAt: Date;
-    customer?: { fullName: string; email: string; phone: string } | null;
-    delivery?: {
-      address: string;
-      city: string;
-      postalCode: string | null;
-      notes: string | null;
-    } | null;
-  }): Transaction {
+  async completeApprovedAtomically(
+    input: CompleteApprovedAtomicallyInput,
+  ): Promise<Result<Transaction, DomainError>> {
+    try {
+      const record = await this.prisma.$transaction(async (tx) => {
+        const stockUpdate = await tx.product.updateMany({
+          where: {
+            id: input.productId,
+            stock: { gte: input.quantity },
+          },
+          data: {
+            stock: { decrement: input.quantity },
+          },
+        });
+
+        if (stockUpdate.count === 0) {
+          throw new AtomicOutOfStockRollbackError();
+        }
+
+        await tx.delivery.create({
+          data: {
+            transactionId: input.transactionId,
+            address: input.delivery.address,
+            city: input.delivery.city,
+            postalCode: input.delivery.postalCode ?? null,
+            notes: input.delivery.notes ?? null,
+          },
+        });
+
+        return tx.transaction.update({
+          where: { id: input.transactionId },
+          data: {
+            status: 'APPROVED',
+            externalTransactionId: input.externalTransactionId,
+            statusMessage: input.statusMessage ?? null,
+            cardBrand: input.cardBrand,
+            cardLastFour: input.cardLastFour,
+          },
+          include: {
+            customer: true,
+            delivery: true,
+          },
+        });
+      });
+
+      return ok(this.toDomain(record));
+    } catch (error) {
+      if (error instanceof AtomicOutOfStockRollbackError) {
+        return err(
+          DomainError.outOfStock('Stock insuficiente al confirmar atómicamente la transacción'),
+        );
+      }
+      return err(
+        DomainError.internal('Error completando atómicamente la transacción aprobada', {
+          cause: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
+    }
+  }
+
+  private toDomain(record: PrismaTransactionRecord): Transaction {
     return new Transaction({
       id: record.id,
       reference: record.reference,
       productId: record.productId,
       customerId: record.customerId,
       quantity: record.quantity,
-      productAmountInCents: record.productAmountInCents,
+      amountInCents: record.amountInCents,
       baseFeeInCents: record.baseFeeInCents,
       deliveryFeeInCents: record.deliveryFeeInCents,
       totalInCents: record.totalInCents,
@@ -165,21 +224,8 @@ export class PrismaTransactionRepository implements TransactionRepositoryPort {
       statusMessage: record.statusMessage,
       cardBrand: record.cardBrand,
       cardLastFour: record.cardLastFour,
-      customer: record.customer
-        ? {
-            fullName: record.customer.fullName,
-            email: record.customer.email,
-            phone: record.customer.phone,
-          }
-        : undefined,
-      delivery: record.delivery
-        ? {
-            address: record.delivery.address,
-            city: record.delivery.city,
-            postalCode: record.delivery.postalCode ?? undefined,
-            notes: record.delivery.notes ?? undefined,
-          }
-        : undefined,
+      customer: record.customer ? new Customer(record.customer) : undefined,
+      delivery: record.delivery ? new Delivery(record.delivery) : null,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });

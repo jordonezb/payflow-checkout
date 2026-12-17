@@ -2,14 +2,14 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { EnvCheckoutConfigAdapter } from '@infrastructure/config/env-checkout-config.adapter';
 import { AppModule } from './app.module';
-import { AppConfigService } from './infrastructure/config/app.config';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  const config = app.get(AppConfigService);
+  const config = app.get(EnvCheckoutConfigAdapter);
 
-  // Seguridad OWASP: cabeceras HTTP seguras, CORS restringido y validación estricta
+  // Seguridad OWASP: cabeceras seguras, CORS restringido y validación estricta de payloads
   app.use(helmet());
   app.enableCors({
     origin: config.getCorsOrigins(),

@@ -1,5 +1,5 @@
 /**
- * Entidad de dominio Producto. Representa un artículo del catálogo con stock y precio en centavos.
+ * Entidad de dominio Producto.
  */
 export interface ProductProps {
   id: string;
@@ -37,10 +37,10 @@ export class Product {
   }
 
   hasStock(quantity: number): boolean {
-    return quantity > 0 && this.stock >= quantity;
+    return Number.isInteger(quantity) && quantity > 0 && this.stock >= quantity;
   }
 
-  calculateSubtotalInCents(quantity: number): number {
+  calculateAmountInCents(quantity: number): number {
     return this.priceInCents * quantity;
   }
 }

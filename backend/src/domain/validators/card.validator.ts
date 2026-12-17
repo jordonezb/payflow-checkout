@@ -1,7 +1,7 @@
-import { CardBrand } from '../entities/transaction.entity';
+import { CardBrand } from '@domain/entities/transaction.entity';
 
 /**
- * Validación de algoritmo de Luhn y detección de franquicia de tarjeta en dominio puro.
+ * Funciones puras de dominio para validación Luhn y detección de franquicia de tarjeta.
  */
 export function isValidLuhn(cardNumber: string): boolean {
   const digits = cardNumber.replace(/\D/g, '');
@@ -32,7 +32,7 @@ export function detectCardBrand(cardNumber: string): CardBrand {
   if (/^4\d{12}(\d{3})?(\d{3})?$/.test(digits) || digits.startsWith('4')) {
     return 'VISA';
   }
-  if (/^(5[1-5]|2[2-7])/.test(digits)) {
+  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)/.test(digits)) {
     return 'MASTERCARD';
   }
   return 'UNKNOWN';
