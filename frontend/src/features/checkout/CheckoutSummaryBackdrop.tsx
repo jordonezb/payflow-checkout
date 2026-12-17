@@ -162,6 +162,7 @@ export function CheckoutSummaryBackdrop({
             <button
               type="button"
               className="primary-button"
+              data-testid="confirm-pay-button"
               disabled={submitting || !hasCardInMemory}
               onClick={() => void handleConfirmPay()}
             >
