@@ -22,7 +22,7 @@ describe('HttpPaymentGatewayAdapter', () => {
     );
 
     config = {
-      getPaymentGatewayUrl: jest.fn().mockReturnValue('https://api-sandbox.co.uat.wompi.dev/v1'),
+      getPaymentGatewayUrl: jest.fn().mockReturnValue('https://sandbox.payment-gateway.local/v1'),
       getPaymentPublicKey: jest.fn().mockReturnValue('pub_stagtest_123'),
       getPaymentPrivateKey: jest.fn().mockReturnValue('prv_stagtest_456'),
       getPaymentIntegritySecret: jest.fn().mockReturnValue('stagtest_integrity_789'),
