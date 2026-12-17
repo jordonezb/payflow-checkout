@@ -6,3 +6,80 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  ERROR
+}
+
+enum CardBrand {
+  VISA
+  MASTERCARD
+  UNKNOWN
+}
+
+model Product {
+  id           String        @id @default(uuid())
+  name         String
+  description  String
+  priceInCents Int
+  currency     String        @default("COP")
+  stock        Int
+  imageUrl     String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  transactions Transaction[]
+
+  @@map("products")
+}
+
+model Customer {
+  id           String        @id @default(uuid())
+  fullName     String
+  email        String
+  phone        String
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+
+  @@map("customers")
+}
+
+model Transaction {
+  id                    String            @id @default(uuid())
+  reference             String            @unique
+  productId             String
+  customerId            String
+  quantity              Int
+  productAmountInCents  Int
+  baseFeeInCents        Int
+  deliveryFeeInCents    Int
+  totalInCents          Int
+  currency              String            @default("COP")
+  status                TransactionStatus @default(PENDING)
+  externalTransactionId String?
+  statusMessage         String?
+  cardBrand             CardBrand
+  cardLastFour          String
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  product  Product   @relation(fields: [productId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
+  delivery Delivery?
+
+  @@map("transactions")
+}
+
+model Delivery {
+  id            String      @id @default(uuid())
+  address       String
+  city          String
+  postalCode    String?
+  notes         String?
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("deliveries")
+}
