@@ -1,54 +1,57 @@
-import { DeliveryPayload, TransactionResponse } from '../services/api';
-import { CardBrand } from '../utils/cardBrand';
+import { CustomerData, DeliveryData, Product, Transaction } from '@services/api';
+import { CardBrand } from '@utils/card.utils';
 
-export const CHECKOUT_STORAGE_KEY = 'payflow_checkout_state_v1';
+export const CHECKOUT_STORAGE_KEY = 'payflow_checkout_state_v2';
 
 export type CheckoutStep = 1 | 2 | 3 | 4;
 
 export interface CardMetadataState {
+  brand: CardBrand;
+  lastFour: string;
   cardHolder: string;
   expMonth: string;
   expYear: string;
   installments: number;
-  brand: CardBrand;
-  lastFour: string;
 }
 
 export interface PersistedCheckoutState {
   step: CheckoutStep;
-  selectedProductId: string | null;
+  selectedProduct: Product | null;
   quantity: number;
-  delivery: DeliveryPayload;
+  customer: CustomerData;
+  delivery: DeliveryData;
   cardMeta: CardMetadataState;
-  transactionResult: TransactionResponse | null;
+  transaction: Transaction | null;
 }
 
 export const defaultPersistedCheckoutState: PersistedCheckoutState = {
   step: 1,
-  selectedProductId: null,
+  selectedProduct: null,
   quantity: 1,
-  delivery: {
+  customer: {
     fullName: '',
     email: '',
     phone: '',
+  },
+  delivery: {
     address: '',
     city: '',
     postalCode: '',
     notes: '',
   },
   cardMeta: {
+    brand: 'UNKNOWN',
+    lastFour: '',
     cardHolder: '',
     expMonth: '',
     expYear: '',
     installments: 1,
-    brand: 'UNKNOWN',
-    lastFour: '',
   },
-  transactionResult: null,
+  transaction: null,
 };
 
 /**
- * Carga el progreso del checkout desde localStorage garantizando resiliencia ante F5.
+ * Carga el progreso del checkout desde localStorage para recuperación ante recarga (F5).
  */
 export function loadCheckoutState(): PersistedCheckoutState {
   try {
@@ -65,10 +68,13 @@ export function loadCheckoutState(): PersistedCheckoutState {
 
     return {
       step: validStep,
-      selectedProductId:
-        typeof parsed.selectedProductId === 'string' ? parsed.selectedProductId : null,
+      selectedProduct: parsed.selectedProduct ?? null,
       quantity:
         typeof parsed.quantity === 'number' && parsed.quantity > 0 ? parsed.quantity : 1,
+      customer: {
+        ...defaultPersistedCheckoutState.customer,
+        ...(parsed.customer ?? {}),
+      },
       delivery: {
         ...defaultPersistedCheckoutState.delivery,
         ...(parsed.delivery ?? {}),
@@ -77,7 +83,7 @@ export function loadCheckoutState(): PersistedCheckoutState {
         ...defaultPersistedCheckoutState.cardMeta,
         ...(parsed.cardMeta ?? {}),
       },
-      transactionResult: parsed.transactionResult ?? null,
+      transaction: parsed.transaction ?? null,
     };
   } catch {
     return defaultPersistedCheckoutState;
@@ -85,37 +91,39 @@ export function loadCheckoutState(): PersistedCheckoutState {
 }
 
 /**
- * Persiste el progreso del checkout sin almacenar nunca PAN completo ni CVV.
+ * Persiste el estado seguro del checkout sin guardar jamás PAN completo ni CVC.
  */
 export function saveCheckoutState(state: PersistedCheckoutState): void {
   try {
     const sanitized: PersistedCheckoutState = {
       step: state.step,
-      selectedProductId: state.selectedProductId,
+      selectedProduct: state.selectedProduct,
       quantity: state.quantity,
+      customer: {
+        fullName: state.customer.fullName,
+        email: state.customer.email,
+        phone: state.customer.phone,
+      },
       delivery: {
-        fullName: state.delivery.fullName,
-        email: state.delivery.email,
-        phone: state.delivery.phone,
         address: state.delivery.address,
         city: state.delivery.city,
         postalCode: state.delivery.postalCode ?? '',
         notes: state.delivery.notes ?? '',
       },
       cardMeta: {
+        brand: state.cardMeta.brand,
+        lastFour: state.cardMeta.lastFour,
         cardHolder: state.cardMeta.cardHolder,
         expMonth: state.cardMeta.expMonth,
         expYear: state.cardMeta.expYear,
         installments: state.cardMeta.installments,
-        brand: state.cardMeta.brand,
-        lastFour: state.cardMeta.lastFour,
       },
-      transactionResult: state.transactionResult,
+      transaction: state.transaction,
     };
 
     window.localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
-    // Ignorar errores de cuota o modo privado en localStorage
+    // Ignorar errores de cuota o modo privado en navegador
   }
 }
 

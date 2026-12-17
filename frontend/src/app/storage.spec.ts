@@ -4,56 +4,70 @@ import {
   defaultPersistedCheckoutState,
   loadCheckoutState,
   saveCheckoutState,
-} from './storage';
+} from '@app/storage';
 
 describe('Persistencia localStorage resiliente (F5) y seguridad', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it('debería guardar y recuperar el progreso sin almacenar jamás PAN ni CVV', () => {
-    const stateWithExtra = {
+  it('debería guardar y recuperar progreso sin almacenar jamás PAN ni CVC', () => {
+    const stateWithSecrets = {
       ...defaultPersistedCheckoutState,
       step: 3 as const,
-      selectedProductId: 'prod-1',
+      selectedProduct: {
+        id: 'prod-1',
+        name: 'Headphones',
+        description: 'ANC',
+        priceInCents: 18900000,
+        currency: 'COP',
+        stock: 5,
+        imageUrl: '/images/headphones.svg',
+      },
       quantity: 2,
-      delivery: {
+      customer: {
         fullName: 'Jane Doe',
         email: 'jane@example.com',
         phone: '3001234567',
+      },
+      delivery: {
         address: 'Calle 100',
         city: 'Bogota',
         postalCode: '110111',
         notes: 'Apt 402',
       },
       cardMeta: {
+        brand: 'VISA' as const,
+        lastFour: '4242',
         cardHolder: 'JANE DOE',
         expMonth: '12',
         expYear: '29',
         installments: 1,
-        brand: 'VISA' as const,
-        lastFour: '4242',
       },
-      cardNumber: '4242424242424242',
-      cvv: '999',
+      transaction: null,
+      number: '4242424242424242',
+      cvc: '999',
     };
 
-    saveCheckoutState(stateWithExtra);
-    const rawStored = window.localStorage.getItem(CHECKOUT_STORAGE_KEY) ?? '';
+    saveCheckoutState(stateWithSecrets);
+    const raw = window.localStorage.getItem(CHECKOUT_STORAGE_KEY) ?? '';
 
-    expect(rawStored).not.toContain('4242424242424242');
-    expect(rawStored).not.toContain('999');
+    expect(raw).not.toContain('4242424242424242');
+    expect(raw).not.toContain('999');
 
     const loaded = loadCheckoutState();
     expect(loaded.step).toBe(3);
-    expect(loaded.selectedProductId).toBe('prod-1');
+    expect(loaded.selectedProduct?.id).toBe('prod-1');
+    expect(loaded.customer.email).toBe('jane@example.com');
     expect(loaded.cardMeta.lastFour).toBe('4242');
-    expect(loaded.delivery.city).toBe('Bogota');
   });
 
-  it('debería manejar JSON corrupto en localStorage y limpiar el estado', () => {
+  it('debería manejar JSON corrupto o step inválido y limpiar localStorage', () => {
     window.localStorage.setItem(CHECKOUT_STORAGE_KEY, '{invalid-json');
     expect(loadCheckoutState()).toEqual(defaultPersistedCheckoutState);
+
+    window.localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify({ step: 99 }));
+    expect(loadCheckoutState().step).toBe(1);
 
     clearCheckoutState();
     expect(window.localStorage.getItem(CHECKOUT_STORAGE_KEY)).toBeNull();

@@ -1,26 +1,20 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { CheckoutFees, fetchProductsCatalog, ProductItem } from '../../services/api';
+import { fetchProducts, Product } from '@services/api';
 
 export interface ProductsState {
-  items: ProductItem[];
-  fees: CheckoutFees;
+  items: Product[];
   loading: boolean;
   error: string | null;
 }
 
 const initialState: ProductsState = {
   items: [],
-  fees: {
-    baseFeeInCents: 350000,
-    deliveryFeeInCents: 1200000,
-    currency: 'COP',
-  },
   loading: false,
   error: null,
 };
 
-export const loadProducts = createAsyncThunk('products/loadAll', async () => {
-  return fetchProductsCatalog();
+export const loadProducts = createAsyncThunk<Product[]>('products/loadAll', async () => {
+  return fetchProducts();
 });
 
 const productsSlice = createSlice({
@@ -35,8 +29,7 @@ const productsSlice = createSlice({
       })
       .addCase(loadProducts.fulfilled, (state, action) => {
         state.loading = false;
-        state.items = action.payload.products;
-        state.fees = action.payload.fees;
+        state.items = action.payload;
       })
       .addCase(loadProducts.rejected, (state, action) => {
         state.loading = false;

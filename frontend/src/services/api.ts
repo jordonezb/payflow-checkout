@@ -1,7 +1,7 @@
+import { CardBrand } from '@utils/card.utils';
 import { getApiBaseUrl } from '../config/env';
-import { CardBrand } from '../utils/cardBrand';
 
-export interface ProductItem {
+export interface Product {
   id: string;
   name: string;
   description: string;
@@ -11,41 +11,48 @@ export interface ProductItem {
   imageUrl: string;
 }
 
-export interface CheckoutFees {
-  baseFeeInCents: number;
-  deliveryFeeInCents: number;
-  currency: string;
-}
-
-export interface ProductsResponse {
-  products: ProductItem[];
-  fees: CheckoutFees;
-}
-
-export interface DeliveryPayload {
+export interface CustomerData {
   fullName: string;
   email: string;
   phone: string;
+}
+
+export interface DeliveryData {
   address: string;
   city: string;
   postalCode?: string;
   notes?: string;
 }
 
-export interface CreateTransactionRequest {
+export type TransactionStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'VOIDED' | 'ERROR';
+
+export interface Transaction {
+  id: string;
+  reference: string;
+  productId: string;
+  customerId: string;
+  quantity: number;
+  amountInCents: number;
+  baseFeeInCents: number;
+  deliveryFeeInCents: number;
+  totalInCents: number;
+  currency: string;
+  status: TransactionStatus;
+  externalTransactionId?: string | null;
+  statusMessage?: string | null;
+  cardBrand?: CardBrand | null;
+  cardLastFour?: string | null;
+  customer?: CustomerData;
+  delivery?: DeliveryData | null;
+}
+
+export interface CreateTransactionPayload {
   productId: string;
   quantity: number;
-  customer: {
-    fullName: string;
-    email: string;
-    phone: string;
-  };
-  delivery: {
-    address: string;
-    city: string;
-    postalCode?: string;
-    notes?: string;
-  };
+  customer: CustomerData;
+}
+
+export interface ProcessPaymentPayload {
   card: {
     number: string;
     cvc: string;
@@ -54,38 +61,57 @@ export interface CreateTransactionRequest {
     cardHolder: string;
     installments: number;
   };
+  delivery: DeliveryData;
 }
 
-export type TransactionStatusType = 'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR';
-
-export interface TransactionResponse {
-  id: string;
-  reference: string;
-  productId: string;
-  quantity: number;
-  productAmountInCents: number;
-  baseFeeInCents: number;
-  deliveryFeeInCents: number;
-  totalInCents: number;
-  currency: string;
-  status: TransactionStatusType;
-  externalTransactionId?: string | null;
-  statusMessage?: string | null;
-  cardBrand: CardBrand;
-  cardLastFour: string;
+interface ProductsApiResponse {
+  products: Product[];
 }
 
-export async function fetchProductsCatalog(): Promise<ProductsResponse> {
+interface ApiErrorPayload {
+  message?: string | string[];
+  code?: string;
+}
+
+export class ApiHttpError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'ApiHttpError';
+  }
+}
+
+async function parseErrorResponse(response: Response, fallbackMessage: string): Promise<ApiHttpError> {
+  const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
+  const extracted = Array.isArray(errorBody.message)
+    ? errorBody.message.join(', ')
+    : errorBody.message;
+  return new ApiHttpError(extracted || fallbackMessage, response.status, errorBody.code);
+}
+
+export async function fetchProducts(): Promise<Product[]> {
   const response = await fetch(`${getApiBaseUrl()}/products`);
   if (!response.ok) {
-    throw new Error('Unable to load products from the server');
+    throw await parseErrorResponse(response, 'Unable to load products from the server');
   }
-  return (await response.json()) as ProductsResponse;
+  const data = (await response.json()) as ProductsApiResponse;
+  return data.products;
 }
 
-export async function submitCheckoutTransaction(
-  payload: CreateTransactionRequest,
-): Promise<TransactionResponse> {
+export async function fetchProductById(id: string): Promise<Product> {
+  const response = await fetch(`${getApiBaseUrl()}/products/${id}`);
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Unable to load product details');
+  }
+  return (await response.json()) as Product;
+}
+
+export async function createTransaction(
+  payload: CreateTransactionPayload,
+): Promise<Transaction> {
   const response = await fetch(`${getApiBaseUrl()}/transactions`, {
     method: 'POST',
     headers: {
@@ -94,14 +120,36 @@ export async function submitCheckoutTransaction(
     body: JSON.stringify(payload),
   });
 
-  const data = (await response.json().catch(() => ({}))) as {
-    message?: string | string[];
-  } & Partial<TransactionResponse>;
-
   if (!response.ok) {
-    const rawMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
-    throw new Error(rawMsg || 'Payment could not be processed');
+    throw await parseErrorResponse(response, 'Unable to initialize checkout transaction');
   }
 
-  return data as TransactionResponse;
+  return (await response.json()) as Transaction;
+}
+
+export async function payTransaction(
+  transactionId: string,
+  payload: ProcessPaymentPayload,
+): Promise<Transaction> {
+  const response = await fetch(`${getApiBaseUrl()}/transactions/${transactionId}/pay`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Payment could not be processed');
+  }
+
+  return (await response.json()) as Transaction;
+}
+
+export async function fetchTransactionById(transactionId: string): Promise<Transaction> {
+  const response = await fetch(`${getApiBaseUrl()}/transactions/${transactionId}`);
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Unable to retrieve transaction status');
+  }
+  return (await response.json()) as Transaction;
 }

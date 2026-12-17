@@ -1,21 +1,21 @@
 import { CreditCard, Minus, Package, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { useAppDispatch, useAppSelector } from '../../app/hooks';
-import { ProductItem } from '../../services/api';
-import { formatCurrencyFromCents } from '../../utils/formatters';
-import { loadProducts } from './productsSlice';
-import { startCheckoutForProduct } from '../checkout/checkoutSlice';
+import { useAppDispatch, useAppSelector } from '@app/hooks';
+import { startCheckoutForProduct } from '@features/checkout/checkoutSlice';
+import { loadProducts } from '@features/products/productsSlice';
+import { Product } from '@services/api';
+import { formatCopFromCents } from '@utils/currency.utils';
 
 /**
- * Paso 1: Página de producto y catálogo con stock en tiempo real y botón "Pay with credit card".
+ * Paso 1: Catálogo de productos con stock actualizado, selector de cantidad y botón "Pay with credit card".
  */
 export function ProductPage(): JSX.Element {
   const dispatch = useAppDispatch();
-  const { items, fees, loading, error } = useAppSelector((state) => state.products);
-  const selectedProductId = useAppSelector((state) => state.checkout.selectedProductId);
+  const { items, loading, error } = useAppSelector((state) => state.products);
+  const selectedProductId = useAppSelector((state) => state.checkout.selectedProduct?.id);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
-  const getQty = (product: ProductItem): number => {
+  const getQty = (product: Product): number => {
     const current = quantities[product.id] ?? 1;
     if (product.stock <= 0) {
       return 1;
@@ -23,15 +23,15 @@ export function ProductPage(): JSX.Element {
     return Math.min(current, product.stock);
   };
 
-  const updateQty = (product: ProductItem, delta: number): void => {
+  const updateQty = (product: Product, delta: number): void => {
     const next = Math.max(1, Math.min(product.stock, getQty(product) + delta));
     setQuantities((prev) => ({ ...prev, [product.id]: next }));
   };
 
-  const handlePayClick = (product: ProductItem): void => {
+  const handlePayClick = (product: Product): void => {
     dispatch(
       startCheckoutForProduct({
-        productId: product.id,
+        product,
         quantity: getQty(product),
       }),
     );
@@ -86,6 +86,8 @@ export function ProductPage(): JSX.Element {
                 <img
                   src={product.imageUrl}
                   alt={product.name}
+                  width={220}
+                  height={150}
                   className="product-image"
                   loading="lazy"
                 />
@@ -104,10 +106,7 @@ export function ProductPage(): JSX.Element {
 
                 <div className="product-price-row">
                   <span className="product-price">
-                    {formatCurrencyFromCents(product.priceInCents, product.currency)}
-                  </span>
-                  <span className="fee-hint">
-                    + {formatCurrencyFromCents(fees.baseFeeInCents + fees.deliveryFeeInCents, fees.currency)} fees
+                    {formatCopFromCents(product.priceInCents, product.currency)}
                   </span>
                 </div>
 

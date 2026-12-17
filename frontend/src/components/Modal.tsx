@@ -10,9 +10,15 @@ interface ModalProps {
 }
 
 /**
- * Modal adaptable Mobile-First sin desbordamiento horizontal en viewports de 375px.
+ * Modal accesible Mobile-First sin desbordamiento horizontal en viewports de 375px.
  */
-export function Modal({ isOpen, title, subtitle, onClose, children }: ModalProps): JSX.Element | null {
+export function Modal({
+  isOpen,
+  title,
+  subtitle,
+  onClose,
+  children,
+}: ModalProps): JSX.Element | null {
   if (!isOpen) {
     return null;
   }
