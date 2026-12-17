@@ -1,11 +1,11 @@
-import { CardBrand } from '../utils/cardBrand';
+import { CardBrand } from '@utils/card.utils';
 
 interface CardLogosProps {
   detectedBrand: CardBrand;
 }
 
 /**
- * Muestra los logotipos de VISA y MasterCard destacando la franquicia detectada.
+ * Renderiza los logotipos SVG propios de VISA y MasterCard destacando la marca detectada.
  */
 export function CardLogos({ detectedBrand }: CardLogosProps): JSX.Element {
   return (

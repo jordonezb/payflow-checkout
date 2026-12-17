@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { checkoutReducer, createInitialCheckoutState } from '../features/checkout/checkoutSlice';
-import { productsReducer } from '../features/products/productsSlice';
-import { clearCheckoutState, saveCheckoutState } from './storage';
+import { clearCheckoutState, saveCheckoutState } from '@app/storage';
+import { checkoutReducer, createInitialCheckoutState } from '@features/checkout/checkoutSlice';
+import { productsReducer } from '@features/products/productsSlice';
 
 export function createAppStore() {
   const store = configureStore({
@@ -14,21 +14,22 @@ export function createAppStore() {
     },
   });
 
-  // Sincroniza automáticamente el progreso del checkout hacia localStorage (sin PAN ni CVV)
+  // Persiste automáticamente el progreso en localStorage (sin PAN ni CVC)
   store.subscribe(() => {
     const { checkout } = store.getState();
-    if (checkout.step === 1 && !checkout.selectedProductId && !checkout.transactionResult) {
+    if (checkout.step === 1 && !checkout.selectedProduct && !checkout.transaction) {
       clearCheckoutState();
       return;
     }
 
     saveCheckoutState({
       step: checkout.step,
-      selectedProductId: checkout.selectedProductId,
+      selectedProduct: checkout.selectedProduct,
       quantity: checkout.quantity,
+      customer: checkout.customer,
       delivery: checkout.delivery,
       cardMeta: checkout.cardMeta,
-      transactionResult: checkout.transactionResult,
+      transaction: checkout.transaction,
     });
   });
 
