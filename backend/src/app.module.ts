@@ -1,10 +1,52 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { ConfigModule } from '@nestjs/config';
+import { CreateCheckoutTransactionUseCase } from './application/use-cases/create-checkout-transaction.use-case';
+import { GetProductByIdUseCase } from './application/use-cases/get-product-by-id.use-case';
+import { GetProductsUseCase } from './application/use-cases/get-products.use-case';
+import { GetTransactionStatusUseCase } from './application/use-cases/get-transaction-status.use-case';
+import { CHECKOUT_CONFIG_PORT } from './domain/ports/checkout-config.port';
+import { PAYMENT_GATEWAY_PORT } from './domain/ports/payment-gateway.port';
+import { PRODUCT_REPOSITORY_PORT } from './domain/ports/product.repository.port';
+import { TRANSACTION_REPOSITORY_PORT } from './domain/ports/transaction.repository.port';
+import { HttpPaymentGatewayAdapter } from './infrastructure/adapters/payment/http-payment-gateway.adapter';
+import { PrismaProductRepository } from './infrastructure/adapters/prisma/prisma-product.repository';
+import { PrismaService } from './infrastructure/adapters/prisma/prisma.service';
+import { PrismaTransactionRepository } from './infrastructure/adapters/prisma/prisma-transaction.repository';
+import { AppConfigService } from './infrastructure/config/app.config';
+import { HealthController } from './infrastructure/http/controllers/health.controller';
+import { ProductsController } from './infrastructure/http/controllers/products.controller';
+import { TransactionsController } from './infrastructure/http/controllers/transactions.controller';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+  ],
+  controllers: [HealthController, ProductsController, TransactionsController],
+  providers: [
+    PrismaService,
+    AppConfigService,
+    {
+      provide: CHECKOUT_CONFIG_PORT,
+      useExisting: AppConfigService,
+    },
+    {
+      provide: PRODUCT_REPOSITORY_PORT,
+      useClass: PrismaProductRepository,
+    },
+    {
+      provide: TRANSACTION_REPOSITORY_PORT,
+      useClass: PrismaTransactionRepository,
+    },
+    {
+      provide: PAYMENT_GATEWAY_PORT,
+      useClass: HttpPaymentGatewayAdapter,
+    },
+    GetProductsUseCase,
+    GetProductByIdUseCase,
+    CreateCheckoutTransactionUseCase,
+    GetTransactionStatusUseCase,
+  ],
 })
 export class AppModule {}
