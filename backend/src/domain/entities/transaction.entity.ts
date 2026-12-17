@@ -1,6 +1,7 @@
-import { CustomerData, DeliveryData } from './delivery.entity';
+import { Customer } from '@domain/entities/customer.entity';
+import { Delivery } from '@domain/entities/delivery.entity';
 
-export type TransactionStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR';
+export type TransactionStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'VOIDED' | 'ERROR';
 export type CardBrand = 'VISA' | 'MASTERCARD' | 'UNKNOWN';
 
 export interface TransactionProps {
@@ -9,7 +10,7 @@ export interface TransactionProps {
   productId: string;
   customerId: string;
   quantity: number;
-  productAmountInCents: number;
+  amountInCents: number;
   baseFeeInCents: number;
   deliveryFeeInCents: number;
   totalInCents: number;
@@ -17,10 +18,10 @@ export interface TransactionProps {
   status: TransactionStatus;
   externalTransactionId?: string | null;
   statusMessage?: string | null;
-  cardBrand: CardBrand;
-  cardLastFour: string;
-  customer?: CustomerData;
-  delivery?: DeliveryData;
+  cardBrand?: CardBrand | null;
+  cardLastFour?: string | null;
+  customer?: Customer;
+  delivery?: Delivery | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -31,7 +32,7 @@ export class Transaction {
   readonly productId: string;
   readonly customerId: string;
   readonly quantity: number;
-  readonly productAmountInCents: number;
+  readonly amountInCents: number;
   readonly baseFeeInCents: number;
   readonly deliveryFeeInCents: number;
   readonly totalInCents: number;
@@ -39,10 +40,10 @@ export class Transaction {
   readonly status: TransactionStatus;
   readonly externalTransactionId?: string | null;
   readonly statusMessage?: string | null;
-  readonly cardBrand: CardBrand;
-  readonly cardLastFour: string;
-  readonly customer?: CustomerData;
-  readonly delivery?: DeliveryData;
+  readonly cardBrand?: CardBrand | null;
+  readonly cardLastFour?: string | null;
+  readonly customer?: Customer;
+  readonly delivery?: Delivery | null;
   readonly createdAt?: Date;
   readonly updatedAt?: Date;
 
@@ -52,7 +53,7 @@ export class Transaction {
     this.productId = props.productId;
     this.customerId = props.customerId;
     this.quantity = props.quantity;
-    this.productAmountInCents = props.productAmountInCents;
+    this.amountInCents = props.amountInCents;
     this.baseFeeInCents = props.baseFeeInCents;
     this.deliveryFeeInCents = props.deliveryFeeInCents;
     this.totalInCents = props.totalInCents;
@@ -66,5 +67,9 @@ export class Transaction {
     this.delivery = props.delivery;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
+  }
+
+  isPending(): boolean {
+    return this.status === 'PENDING';
   }
 }

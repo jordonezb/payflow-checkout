@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CheckoutConfigPort } from '../../domain/ports/checkout-config.port';
+import { CheckoutConfigPort } from '@domain/ports/checkout-config.port';
 
 /**
- * Adaptador de configuración del sistema basado en variables de entorno.
+ * Adaptador de configuración basado en variables de entorno.
  */
 @Injectable()
-export class AppConfigService implements CheckoutConfigPort {
+export class EnvCheckoutConfigAdapter implements CheckoutConfigPort {
   constructor(private readonly configService: ConfigService) {}
 
   getPort(): number {
@@ -30,7 +30,7 @@ export class AppConfigService implements CheckoutConfigPort {
   }
 
   getPollingAttempts(): number {
-    return Number(this.configService.get<string>('PAYMENT_POLLING_ATTEMPTS') ?? 4);
+    return Number(this.configService.get<string>('PAYMENT_POLLING_ATTEMPTS') ?? 5);
   }
 
   getPollingDelayMs(): number {

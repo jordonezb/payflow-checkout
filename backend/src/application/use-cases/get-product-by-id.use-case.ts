@@ -1,11 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { err, ok, Result } from '../../domain/common/result';
-import { Product } from '../../domain/entities/product.entity';
-import { DomainError, ProductNotFoundError } from '../../domain/errors/domain.error';
+import { DomainError, err, ok, Result } from '@domain/common/result';
+import { Product } from '@domain/entities/product.entity';
 import {
   PRODUCT_REPOSITORY_PORT,
   ProductRepositoryPort,
-} from '../../domain/ports/product.repository.port';
+} from '@domain/ports/product.repository.port';
 
 @Injectable()
 export class GetProductByIdUseCase {
@@ -21,7 +20,7 @@ export class GetProductByIdUseCase {
     }
 
     if (!productResult.value) {
-      return err(new ProductNotFoundError(`Producto ${productId} no encontrado`));
+      return err(DomainError.notFound(`Producto ${productId} no encontrado`));
     }
 
     return ok(productResult.value);

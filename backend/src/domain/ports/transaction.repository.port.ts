@@ -1,33 +1,49 @@
-import { Result } from '../common/result';
-import { CustomerData, DeliveryData } from '../entities/delivery.entity';
-import { CardBrand, Transaction, TransactionStatus } from '../entities/transaction.entity';
-import { DomainError } from '../errors/domain.error';
+import { DomainError, Result } from '@domain/common/result';
+import { CustomerInput } from '@domain/entities/customer.entity';
+import { DeliveryInput } from '@domain/entities/delivery.entity';
+import { CardBrand, Transaction, TransactionStatus } from '@domain/entities/transaction.entity';
 
 export const TRANSACTION_REPOSITORY_PORT = Symbol('TRANSACTION_REPOSITORY_PORT');
 
-export interface CreateTransactionRecordInput {
+export interface CreatePendingTransactionInput {
   reference: string;
   productId: string;
   quantity: number;
-  productAmountInCents: number;
+  amountInCents: number;
   baseFeeInCents: number;
   deliveryFeeInCents: number;
   totalInCents: number;
   currency: string;
+  customer: CustomerInput;
+}
+
+export interface CompleteApprovedAtomicallyInput {
+  transactionId: string;
+  productId: string;
+  quantity: number;
+  externalTransactionId: string;
+  statusMessage?: string | null;
   cardBrand: CardBrand;
   cardLastFour: string;
-  customer: CustomerData;
-  delivery: DeliveryData;
+  delivery: DeliveryInput;
+}
+
+export interface UpdateTransactionStatusInput {
+  transactionId: string;
+  status: TransactionStatus;
+  externalTransactionId?: string | null;
+  statusMessage?: string | null;
+  cardBrand?: CardBrand | null;
+  cardLastFour?: string | null;
 }
 
 export interface TransactionRepositoryPort {
-  createPending(input: CreateTransactionRecordInput): Promise<Result<Transaction, DomainError>>;
+  createPendingWithCustomerUpsert(
+    input: CreatePendingTransactionInput,
+  ): Promise<Result<Transaction, DomainError>>;
   findById(id: string): Promise<Result<Transaction | null, DomainError>>;
-  findByReference(reference: string): Promise<Result<Transaction | null, DomainError>>;
-  updateStatus(
-    id: string,
-    status: TransactionStatus,
-    externalTransactionId?: string | null,
-    statusMessage?: string | null,
+  updateStatus(input: UpdateTransactionStatusInput): Promise<Result<Transaction, DomainError>>;
+  completeApprovedAtomically(
+    input: CompleteApprovedAtomicallyInput,
   ): Promise<Result<Transaction, DomainError>>;
 }
