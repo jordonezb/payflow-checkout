@@ -1,8 +1,89 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  VOIDED
+  ERROR
+}
+
+enum CardBrand {
+  VISA
+  MASTERCARD
+  UNKNOWN
+}
+
+model Product {
+  id           String        @id @default(uuid())
+  name         String
+  description  String
+  priceInCents Int           @map("price_in_cents")
+  currency     String        @default("COP")
+  stock        Int
+  imageUrl     String        @map("image_url")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  transactions Transaction[]
+
+  @@map("products")
+}
+
+model Customer {
+  id           String        @id @default(uuid())
+  fullName     String        @map("full_name")
+  email        String        @unique
+  phone        String
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  transactions Transaction[]
+
+  @@map("customers")
+}
+
+model Transaction {
+  id                    String            @id @default(uuid())
+  reference             String            @unique
+  productId             String            @map("product_id")
+  customerId            String            @map("customer_id")
+  quantity              Int
+  amountInCents         Int               @map("amount_in_cents")
+  baseFeeInCents        Int               @map("base_fee_in_cents")
+  deliveryFeeInCents    Int               @map("delivery_fee_in_cents")
+  totalInCents          Int               @map("total_in_cents")
+  currency              String            @default("COP")
+  status                TransactionStatus @default(PENDING)
+  externalTransactionId String?           @map("external_transaction_id")
+  statusMessage         String?           @map("status_message")
+  cardBrand             CardBrand?        @map("card_brand")
+  cardLastFour          String?           @map("card_last_four")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  product  Product   @relation(fields: [productId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
+  delivery Delivery?
+
+  @@map("transactions")
+}
+
+model Delivery {
+  id            String      @id @default(uuid())
+  transactionId String      @unique @map("transaction_id")
+  address       String
+  city          String
+  postalCode    String?     @map("postal_code")
+  notes         String?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("deliveries")
 }
