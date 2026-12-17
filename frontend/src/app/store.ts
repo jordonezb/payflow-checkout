@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { checkoutReducer } from '../features/checkout/checkoutSlice';
+import { checkoutReducer, createInitialCheckoutState } from '../features/checkout/checkoutSlice';
 import { productsReducer } from '../features/products/productsSlice';
 import { clearCheckoutState, saveCheckoutState } from './storage';
 
@@ -8,6 +8,9 @@ export function createAppStore() {
     reducer: {
       products: productsReducer,
       checkout: checkoutReducer,
+    },
+    preloadedState: {
+      checkout: createInitialCheckoutState(),
     },
   });
 
