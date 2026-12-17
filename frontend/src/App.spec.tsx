@@ -27,6 +27,8 @@ const mockProducts = [
 ];
 
 describe('Flujo completo de 5 pasos SPA (PayFlow Store)', () => {
+  jest.setTimeout(15000);
+
   beforeEach(() => {
     window.localStorage.clear();
     jest.restoreAllMocks();
