@@ -26,7 +26,7 @@ describe('AppConfigService', () => {
           DELIVERY_FEE_IN_CENTS: '1500000',
           PAYMENT_POLLING_ATTEMPTS: '2',
           PAYMENT_POLLING_DELAY_MS: '250',
-          PAYMENT_GATEWAY_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
+          PAYMENT_GATEWAY_URL: 'https://sandbox.payment-gateway.local/v1',
           PAYMENT_PUBLIC_KEY: 'pub_stagtest_1',
           PAYMENT_PRIVATE_KEY: 'prv_stagtest_2',
           PAYMENT_INTEGRITY_SECRET: 'sec_3',
@@ -41,7 +41,7 @@ describe('AppConfigService', () => {
     expect(custom.getDeliveryFeeInCents()).toBe(1500000);
     expect(custom.getPollingAttempts()).toBe(2);
     expect(custom.getPollingDelayMs()).toBe(250);
-    expect(custom.getPaymentGatewayUrl()).toBe('https://api-sandbox.co.uat.wompi.dev/v1');
+    expect(custom.getPaymentGatewayUrl()).toBe('https://sandbox.payment-gateway.local/v1');
     expect(custom.getPaymentPublicKey()).toBe('pub_stagtest_1');
     expect(custom.getPaymentPrivateKey()).toBe('prv_stagtest_2');
     expect(custom.getPaymentIntegritySecret()).toBe('sec_3');
