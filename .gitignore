@@ -1,0 +1,27 @@
+# Dependencias y compilación
+node_modules/
+dist/
+build/
+.vite/
+
+# Variables de entorno y secretos
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Cobertura y reportes de pruebas
+coverage/
+*.lcov
+
+# Logs y archivos temporales
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Prisma local / SQLite si aplica
+*.db
+*.db-journal
