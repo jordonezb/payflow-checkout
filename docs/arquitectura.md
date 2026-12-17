@@ -32,3 +32,4 @@ Las importaciones internas utilizan alias (`@app/*`, `@features/*`, `@components
 
 - `docs/releases/release_fase_1_backend_core.md`
 - `docs/releases/release_fase_2_frontend_checkout.md`
+- `docs/releases/release_fase_3_deploy_and_docs.md`
