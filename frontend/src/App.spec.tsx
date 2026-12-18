@@ -115,7 +115,12 @@ describe('Flujo completo de 5 pasos SPA (PayFlow Store)', () => {
     await user.type(cardInput, '4242424242424242');
     await user.type(screen.getByPlaceholderText('12/29'), '1229');
     await user.type(screen.getByPlaceholderText('123'), '321');
-    await user.type(screen.getByPlaceholderText('JANE DOE'), 'Jane Doe');
+    const holderInput = screen.getByPlaceholderText('JANE DOE');
+    await user.type(holderInput, 'JANE');
+    expect(screen.getByText(/at least 5 characters/i)).toBeInTheDocument();
+    expect(continueBtn).toBeDisabled();
+    await user.clear(holderInput);
+    await user.type(holderInput, 'Jane Doe');
     await user.selectOptions(screen.getByLabelText(/Installments/i), '3');
     await user.type(screen.getByPlaceholderText('Jane Doe'), 'Jane Doe');
     await user.type(screen.getByPlaceholderText('jane@example.com'), 'jane@example.com');

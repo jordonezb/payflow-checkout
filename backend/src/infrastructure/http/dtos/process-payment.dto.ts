@@ -8,6 +8,7 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -32,9 +33,10 @@ export class CardPaymentDto {
   @Matches(/^\d{2}$/, { message: 'Año de expiración inválido (YY)' })
   expYear!: string;
 
-  @ApiProperty({ example: 'JANE DOE' })
+  @ApiProperty({ example: 'JANE DOE', minLength: 5 })
   @IsString()
   @IsNotEmpty()
+  @MinLength(5, { message: 'El nombre del titular debe tener al menos 5 caracteres' })
   cardHolder!: string;
 
   @ApiProperty({ example: 1, minimum: 1, maximum: 36 })
