@@ -63,6 +63,22 @@ describe('Controladores REST y DTOs (HTTP Layer)', () => {
       },
     });
     expect(await validate(payDto)).toHaveLength(0);
+
+    const shortHolderDto = plainToInstance(ProcessPaymentDto, {
+      card: {
+        number: '4242424242424242',
+        cvc: '123',
+        expMonth: '12',
+        expYear: '29',
+        cardHolder: 'JANE',
+        installments: 1,
+      },
+      delivery: {
+        address: 'Calle 100 # 15-20',
+        city: 'Bogota',
+      },
+    });
+    expect((await validate(shortHolderDto)).length).toBeGreaterThan(0);
   });
 
   it('HealthController debería responder ok', () => {

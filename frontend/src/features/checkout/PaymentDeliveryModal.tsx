@@ -101,8 +101,11 @@ export function PaymentDeliveryModal({
     if (!isValidCvc(cvc)) {
       errors.cvc = 'Enter a valid 3 or 4 digit CVC';
     }
-    if (!cardHolder.trim()) {
+    const trimmedHolder = cardHolder.trim();
+    if (!trimmedHolder) {
       errors.cardHolder = 'Cardholder name is required';
+    } else if (trimmedHolder.length < 5) {
+      errors.cardHolder = 'Cardholder name must be at least 5 characters';
     }
     if (!fullName.trim()) {
       errors.fullName = 'Full name is required';
