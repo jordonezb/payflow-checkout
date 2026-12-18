@@ -19,6 +19,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
+      __APP_API_URL__: JSON.stringify(
+        env.VITE_API_URL || process.env.VITE_API_URL || 'http://localhost:3000/api',
+      ),
       'process.env.VITE_API_URL': JSON.stringify(
         env.VITE_API_URL || process.env.VITE_API_URL || 'http://localhost:3000/api',
       ),

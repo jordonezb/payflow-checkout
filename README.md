@@ -123,7 +123,7 @@ Ambas aplicaciones superan el umbral mínimo obligatorio del **80 %** en todas l
 | Proyecto | Suites / Tests | Statements | Branches | Functions | Lines |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Backend (NestJS)** | 9 suites / 25 tests | **100 %** | **93.43 %** | **100 %** | **100 %** |
-| **Frontend (React)** | 7 suites / 16 tests | **96.64 %** | **85.81 %** | **92.66 %** | **96.78 %** |
+| **Frontend (React)** | 8 suites / 19 tests | **96.88 %** | **86.31 %** | **92.66 %** | **97.03 %** |
 
 ---
 
