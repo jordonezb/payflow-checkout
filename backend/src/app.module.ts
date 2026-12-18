@@ -14,6 +14,7 @@ import { PrismaProductRepository } from '@infrastructure/adapters/prisma/prisma-
 import { PrismaService } from '@infrastructure/adapters/prisma/prisma.service';
 import { PrismaTransactionRepository } from '@infrastructure/adapters/prisma/prisma-transaction.repository';
 import { EnvCheckoutConfigAdapter } from '@infrastructure/config/env-checkout-config.adapter';
+import { DocsController } from '@infrastructure/http/controllers/docs.controller';
 import { HealthController } from '@infrastructure/http/controllers/health.controller';
 import { ProductsController } from '@infrastructure/http/controllers/products.controller';
 import { TransactionsController } from '@infrastructure/http/controllers/transactions.controller';
@@ -24,7 +25,7 @@ import { TransactionsController } from '@infrastructure/http/controllers/transac
       isGlobal: true,
     }),
   ],
-  controllers: [HealthController, ProductsController, TransactionsController],
+  controllers: [HealthController, DocsController, ProductsController, TransactionsController],
   providers: [
     PrismaService,
     EnvCheckoutConfigAdapter,
