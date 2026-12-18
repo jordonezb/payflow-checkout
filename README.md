@@ -10,7 +10,9 @@ Plataforma full-stack de comercio electrónico y checkout con tarjeta de crédit
 | :--- | :--- | :--- |
 | **Frontend SPA (Vercel)** | https://payflow-store-chi.vercel.app | Flujo de checkout de 5 pasos Mobile-First |
 | **Backend API (Vercel)** | https://payflow-api-tau.vercel.app/api | API REST Hexagonal + ROP |
-| **Swagger OpenAPI** | https://payflow-api-tau.vercel.app/api/docs | Documentación interactiva de endpoints |
+| **Swagger OpenAPI** | https://payflow-api-tau.vercel.app/api/docs | Documentación interactiva con botones de exportación Postman |
+| **OpenAPI JSON (Postman Import)** | https://payflow-api-tau.vercel.app/api/docs-json | Esquema OpenAPI 3.0.0 importable por URL en Postman |
+| **Postman Collection (v2.1)** | https://payflow-api-tau.vercel.app/api/docs/postman | Descarga directa JSON ([copia en repo](docs/payflow-checkout.postman_collection.json)) |
 
 ---
 
@@ -122,7 +124,7 @@ Ambas aplicaciones superan el umbral mínimo obligatorio del **80 %** en todas l
 
 | Proyecto | Suites / Tests | Statements | Branches | Functions | Lines |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Backend (NestJS)** | 9 suites / 25 tests | **99.79 %** | **93.19 %** | **100 %** | **99.77 %** |
+| **Backend (NestJS)** | 9 suites / 26 tests | **99.8 %** | **92.94 %** | **100 %** | **99.78 %** |
 | **Frontend (React)** | 8 suites / 19 tests | **96.9 %** | **87.1 %** | **92.66 %** | **97.05 %** |
 
 ---

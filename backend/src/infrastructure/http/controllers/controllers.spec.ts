@@ -3,7 +3,9 @@ import { validate } from 'class-validator';
 import { DomainError, err, ok } from '@domain/common/result';
 import { Product } from '@domain/entities/product.entity';
 import { Transaction } from '@domain/entities/transaction.entity';
+import type { Request } from 'express';
 import { EnvCheckoutConfigAdapter } from '@infrastructure/config/env-checkout-config.adapter';
+import { DocsController } from '@infrastructure/http/controllers/docs.controller';
 import { HealthController } from '@infrastructure/http/controllers/health.controller';
 import { ProductsController } from '@infrastructure/http/controllers/products.controller';
 import { TransactionsController } from '@infrastructure/http/controllers/transactions.controller';
@@ -167,5 +169,32 @@ describe('Controladores REST y DTOs (HTTP Layer)', () => {
     expect((await controller.findOne(sampleTx.id)).id).toBe(sampleTx.id);
     getByIdUseCase.execute.mockResolvedValueOnce(err(DomainError.notFound('missing')));
     await expect(controller.findOne(sampleTx.id)).rejects.toThrow();
+  });
+
+  it('DocsController debería generar colección Postman v2.1 con la URL base de la petición', () => {
+    const controller = new DocsController();
+    const mockReqWithHost = {
+      headers: { 'x-forwarded-proto': 'https' },
+      protocol: 'http',
+      get: (name: string) => (name === 'host' ? 'payflow-api-tau.vercel.app' : undefined),
+    } as unknown as Request;
+
+    const prodCollection = controller.downloadPostmanCollection(mockReqWithHost);
+    expect(prodCollection.info.name).toBe('PayFlow Checkout API');
+    expect(prodCollection.variable.find((v) => v.key === 'baseUrl')?.value).toBe(
+      'https://payflow-api-tau.vercel.app',
+    );
+    expect(prodCollection.item).toHaveLength(6);
+
+    const mockReqFallback = {
+      headers: {},
+      protocol: '',
+      get: () => undefined,
+    } as unknown as Request;
+
+    const fallbackCollection = controller.downloadPostmanCollection(mockReqFallback);
+    expect(fallbackCollection.variable.find((v) => v.key === 'baseUrl')?.value).toBe(
+      'https://payflow-api-tau.vercel.app',
+    );
   });
 });
