@@ -123,7 +123,7 @@ Ambas aplicaciones superan el umbral mínimo obligatorio del **80 %** en todas l
 | Proyecto | Suites / Tests | Statements | Branches | Functions | Lines |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Backend (NestJS)** | 9 suites / 25 tests | **99.79 %** | **93.19 %** | **100 %** | **99.77 %** |
-| **Frontend (React)** | 8 suites / 19 tests | **96.88 %** | **86.31 %** | **92.66 %** | **97.03 %** |
+| **Frontend (React)** | 8 suites / 19 tests | **96.9 %** | **87.1 %** | **92.66 %** | **97.05 %** |
 
 ---
 
@@ -179,5 +179,5 @@ npm run test:cov
 2. Crea dos proyectos en **Vercel** apuntando al repositorio (`Root Directory: backend` y `Root Directory: frontend`):
    - **Backend**: configura `DATABASE_URL`, `CORS_ORIGIN`, `BASE_FEE_IN_CENTS`, `DELIVERY_FEE_IN_CENTS`, `PAYMENT_GATEWAY_URL`, `PAYMENT_PUBLIC_KEY`, `PAYMENT_PRIVATE_KEY`, `PAYMENT_INTEGRITY_SECRET`.
    - **Frontend**: configura `VITE_API_URL=https://<tu-backend>.vercel.app/api`.
-3. Actualiza los placeholders `<FRONTEND_VERCEL_URL>` y `<BACKEND_VERCEL_URL>` al inicio de este `README.md`.
+3. Actualiza las URLs de producción en la tabla **Live Demo & API Docs** al inicio de este `README.md`.
 
