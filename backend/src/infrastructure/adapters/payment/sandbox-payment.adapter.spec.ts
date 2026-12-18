@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { createHash } from 'crypto';
 import { EnvCheckoutConfigAdapter } from '@infrastructure/config/env-checkout-config.adapter';
 import { SandboxPaymentAdapter } from '@infrastructure/adapters/payment/sandbox-payment.adapter';
 
@@ -59,8 +60,14 @@ describe('SandboxPaymentAdapter', () => {
     expect(res.isErr && res.error.code).toBe('PAYMENT_FAILED');
   });
 
-  it('debería ejecutar los pasos de tokenización, firma SHA-256 y cobro APPROVED/DECLINED/VOIDED', async () => {
-    expect(adapter.generateIntegritySignature('PF-1', 100000, 'COP', 'sec')).toHaveLength(64);
+  it('debería ejecutar los pasos de tokenización, accept_personal_auth, firma SHA-256 y cobro APPROVED/DECLINED/VOIDED', async () => {
+    const expectedSig = createHash('sha256')
+      .update('PF-1100000COPsec')
+      .digest('hex')
+      .toLowerCase();
+    const generatedSig = adapter.generateIntegritySignature('PF-1', 100000, 'COP', 'sec');
+    expect(generatedSig).toBe(expectedSig);
+    expect(generatedSig).toMatch(/^[0-9a-f]{64}$/);
 
     for (const [rawStatus, expected] of [
       ['APPROVED', 'APPROVED'],
@@ -69,7 +76,12 @@ describe('SandboxPaymentAdapter', () => {
       ['ERROR', 'ERROR'],
     ] as const) {
       mockHttpClient.get.mockResolvedValueOnce({
-        data: { data: { presigned_acceptance: { acceptance_token: 'acc_123' } } },
+        data: {
+          data: {
+            presigned_acceptance: { acceptance_token: 'acc_123' },
+            presigned_personal_data_auth: { acceptance_token: 'pers_456' },
+          },
+        },
       });
       mockHttpClient.post
         .mockResolvedValueOnce({ data: { data: { id: 'tok_card_1' } } })
@@ -79,6 +91,14 @@ describe('SandboxPaymentAdapter', () => {
 
       const res = await adapter.chargeCard(baseChargeInput);
       expect(res.isOk && res.value.status).toBe(expected);
+      expect(mockHttpClient.post).toHaveBeenLastCalledWith(
+        '/transactions',
+        expect.objectContaining({
+          acceptance_token: 'acc_123',
+          accept_personal_auth: 'pers_456',
+        }),
+        expect.any(Object),
+      );
     }
   });
 
@@ -148,7 +168,35 @@ describe('SandboxPaymentAdapter', () => {
     });
     mockHttpClient.post
       .mockResolvedValueOnce({ data: { data: { id: 'tok_1' } } })
-      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 422 } });
-    expect((await adapter.chargeCard(baseChargeInput)).isErr).toBe(true);
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: { error: { type: 'INPUT_VALIDATION_ERROR', messages: { signature: ['invalid'] } } },
+        },
+      });
+    const err422 = await adapter.chargeCard(baseChargeInput);
+    expect(err422.isErr).toBe(true);
+    if (err422.isErr) {
+      expect(err422.error.details?.httpStatus).toBe(422);
+      expect(String(err422.error.details?.gatewayError)).toContain('INPUT_VALIDATION_ERROR');
+    }
+
+    mockHttpClient.get.mockResolvedValueOnce({
+      data: { data: { presigned_acceptance: { acceptance_token: 'acc_123' } } },
+    });
+    mockHttpClient.post
+      .mockResolvedValueOnce({ data: { data: { id: 'tok_1' } } })
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: { error: 'Unprocessable entity' },
+        },
+      });
+    const err422String = await adapter.chargeCard(baseChargeInput);
+    expect(err422String.isErr && err422String.error.details?.gatewayError).toBe(
+      'Unprocessable entity',
+    );
   });
 });

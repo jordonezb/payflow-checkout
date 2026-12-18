@@ -122,7 +122,7 @@ Ambas aplicaciones superan el umbral mínimo obligatorio del **80 %** en todas l
 
 | Proyecto | Suites / Tests | Statements | Branches | Functions | Lines |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Backend (NestJS)** | 9 suites / 25 tests | **100 %** | **93.43 %** | **100 %** | **100 %** |
+| **Backend (NestJS)** | 9 suites / 25 tests | **99.79 %** | **93.19 %** | **100 %** | **99.77 %** |
 | **Frontend (React)** | 8 suites / 19 tests | **96.88 %** | **86.31 %** | **92.66 %** | **97.03 %** |
 
 ---
@@ -180,3 +180,4 @@ npm run test:cov
    - **Backend**: configura `DATABASE_URL`, `CORS_ORIGIN`, `BASE_FEE_IN_CENTS`, `DELIVERY_FEE_IN_CENTS`, `PAYMENT_GATEWAY_URL`, `PAYMENT_PUBLIC_KEY`, `PAYMENT_PRIVATE_KEY`, `PAYMENT_INTEGRITY_SECRET`.
    - **Frontend**: configura `VITE_API_URL=https://<tu-backend>.vercel.app/api`.
 3. Actualiza los placeholders `<FRONTEND_VERCEL_URL>` y `<BACKEND_VERCEL_URL>` al inicio de este `README.md`.
+

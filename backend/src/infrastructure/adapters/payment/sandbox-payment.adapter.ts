@@ -15,7 +15,15 @@ interface MerchantApiResponse {
     presigned_acceptance?: {
       acceptance_token?: string;
     };
+    presigned_personal_data_auth?: {
+      acceptance_token?: string;
+    };
   };
+}
+
+interface AcceptanceTokens {
+  acceptanceToken: string;
+  personalAuthToken?: string;
 }
 
 interface CardTokenApiResponse {
@@ -71,7 +79,7 @@ export class SandboxPaymentAdapter implements PaymentGatewayPort {
       );
     }
 
-    const acceptanceResult = await this.fetchAcceptanceToken(publicKey);
+    const acceptanceResult = await this.fetchAcceptanceTokens(publicKey);
     if (acceptanceResult.isErr) {
       return err(acceptanceResult.error);
     }
@@ -123,17 +131,22 @@ export class SandboxPaymentAdapter implements PaymentGatewayPort {
   ): string {
     return createHash('sha256')
       .update(`${reference}${amountInCents}${currency}${integritySecret}`)
-      .digest('hex');
+      .digest('hex')
+      .toLowerCase();
   }
 
-  private async fetchAcceptanceToken(publicKey: string): Promise<Result<string, DomainError>> {
+  private async fetchAcceptanceTokens(
+    publicKey: string,
+  ): Promise<Result<AcceptanceTokens, DomainError>> {
     try {
       const response = await this.httpClient.get<MerchantApiResponse>(`/merchants/${publicKey}`);
-      const token = response.data?.data?.presigned_acceptance?.acceptance_token;
-      if (!token) {
+      const acceptanceToken = response.data?.data?.presigned_acceptance?.acceptance_token;
+      const personalAuthToken =
+        response.data?.data?.presigned_personal_data_auth?.acceptance_token;
+      if (!acceptanceToken) {
         return err(DomainError.paymentFailed('No se obtuvo acceptance_token de la pasarela'));
       }
-      return ok(token);
+      return ok({ acceptanceToken, personalAuthToken });
     } catch (error) {
       return err(this.buildSafeError('Error obteniendo acceptance_token', error));
     }
@@ -169,7 +182,7 @@ export class SandboxPaymentAdapter implements PaymentGatewayPort {
 
   private async createGatewayTransaction(
     privateKey: string,
-    acceptanceToken: string,
+    acceptance: AcceptanceTokens,
     cardToken: string,
     signature: string,
     input: ChargeCardInput,
@@ -178,7 +191,10 @@ export class SandboxPaymentAdapter implements PaymentGatewayPort {
       const response = await this.httpClient.post<GatewayTransactionApiResponse>(
         '/transactions',
         {
-          acceptance_token: acceptanceToken,
+          acceptance_token: acceptance.acceptanceToken,
+          ...(acceptance.personalAuthToken
+            ? { accept_personal_auth: acceptance.personalAuthToken }
+            : {}),
           amount_in_cents: input.amountInCents,
           currency: input.currency,
           customer_email: input.customerEmail,
@@ -279,10 +295,29 @@ export class SandboxPaymentAdapter implements PaymentGatewayPort {
   private buildSafeError(context: string, error: unknown): DomainError {
     if (axios.isAxiosError(error)) {
       const httpStatus = error.response?.status ?? 0;
+      const gatewayError = this.extractSafeGatewayError(error.response?.data);
+      if (gatewayError) {
+        this.logger.warn(`${context} (HTTP ${httpStatus}): ${gatewayError}`);
+        return DomainError.paymentFailed(context, { httpStatus, gatewayError });
+      }
       this.logger.warn(`${context} (HTTP ${httpStatus})`);
       return DomainError.paymentFailed(context, { httpStatus });
     }
     this.logger.warn(`${context} (ERROR_INTERNO)`);
     return DomainError.paymentFailed(context);
+  }
+
+  private extractSafeGatewayError(responseData: unknown): string | undefined {
+    if (!responseData || typeof responseData !== 'object') {
+      return undefined;
+    }
+    const dataObj = responseData as { error?: unknown };
+    if (dataObj.error === undefined || dataObj.error === null) {
+      return undefined;
+    }
+    if (typeof dataObj.error === 'string') {
+      return dataObj.error;
+    }
+    return JSON.stringify(dataObj.error);
   }
 }
