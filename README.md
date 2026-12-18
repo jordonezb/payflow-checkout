@@ -8,9 +8,9 @@ Plataforma full-stack de comercio electrónico y checkout con tarjeta de crédit
 
 | Servicio | URL | Descripción |
 | :--- | :--- | :--- |
-| **Frontend SPA (Vercel)** | `<FRONTEND_VERCEL_URL>` | Flujo de checkout de 5 pasos Mobile-First |
-| **Backend API (Vercel)** | `<BACKEND_VERCEL_URL>/api` | API REST Hexagonal + ROP |
-| **Swagger OpenAPI** | `<BACKEND_VERCEL_URL>/api/docs` | Documentación interactiva de endpoints |
+| **Frontend SPA (Vercel)** | https://payflow-store-chi.vercel.app | Flujo de checkout de 5 pasos Mobile-First |
+| **Backend API (Vercel)** | https://payflow-api-tau.vercel.app/api | API REST Hexagonal + ROP |
+| **Swagger OpenAPI** | https://payflow-api-tau.vercel.app/api/docs | Documentación interactiva de endpoints |
 
 ---
 
